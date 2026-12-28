@@ -2,7 +2,7 @@ import { paint } from "./paint.js";
 
 const SOURCE = [
   "// sodium/shell.sodium",
-  'const owner = "Saltrick Pajon"',
+  'const owner = "Jerald"',
   'const role = "software engineer"',
   'const layers = ["wall", "wheel", "drawing", "editor", "terminal", "status"]',
   "",

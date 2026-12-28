@@ -4,6 +4,7 @@ import { paint, escapeHtml } from "./paint.js";
 import { mountRig } from "./rig.js";
 import { createSchematic } from "./schematic.js";
 import { createFx, createWheelFx, drawSpark, traceCad } from "./fx.js";
+import { createSound } from "./sound.js";
 
 const THEMES = [
   { id: "ink", swatches: ["#07090c", "#0c1016", "#8fd0c8", "#9bb7ff", "#c6e2a8"] },
@@ -14,7 +15,8 @@ const THEMES = [
 ];
 const THEME_IDS = THEMES.map((theme) => theme.id);
 const BUFFERS = ["about", "work", "stack", "contact"];
-const COMMANDS = ["help", "whoami", "ls", "about", "work", "stack", "contact", "open", "theme", "xray", "layers", "history", "clear"];
+const COMMANDS = ["help", "whoami", "ls", "about", "work", "stack", "contact", "open", "theme", "xray", "sound", "layers", "history", "clear"];
+const PROMPT = "jerald@sodium:~$";
 const LAYERS = [
   ["z0", "wall"],
   ["z1", "wheel"],
@@ -28,9 +30,9 @@ const LAYERS = [
 const SLOTS = [
   { id: "01", mark: "grid" },
   { id: "02", mark: "nodes" },
-  { id: "03", mark: "wave" },
-  { id: "04", mark: "stack" },
-  { id: "05", mark: "path" },
+  { id: "03", mark: "pipe" },
+  { id: "04", mark: "orbit" },
+  { id: "05", mark: "mesh" },
 ];
 
 const STACK = [
@@ -85,6 +87,7 @@ const stTheme = document.getElementById("st-theme");
 const stBuffer = document.getElementById("st-buffer");
 const stSlot = document.getElementById("st-slot");
 const stTerm = document.getElementById("st-term");
+const soundBtn = document.getElementById("sound-btn");
 const stClock = document.getElementById("st-clock");
 const spark = document.getElementById("spark");
 
@@ -102,6 +105,7 @@ const state = {
   historyIndex: 0,
   started: Date.now(),
   xray: false,
+  sound: false,
   pointer: { x: 0.5, y: 0.5 },
   lastPointer: 0,
   frames: 0,
@@ -113,12 +117,15 @@ const state = {
 };
 
 const wheelMotion = { current: 0, target: 0, velocity: 0, dragging: false, lastY: 0, lastX: 0 };
+let lastDraw = { label: "lattice frame", grow: 1, edges: 54, nodes: 27, spin: 0 };
 
 mountWall(wall, wallDepth);
 const rig = mountRig(document.getElementById("rig-svg"));
 const schematic = createSchematic(document.getElementById("schematic"), document.getElementById("wave"), { reduced: reducedMotion });
 const fx = createFx(document.getElementById("fx"), reducedMotion);
 const wheelFx = createWheelFx(document.getElementById("wheel-fx"), reducedMotion);
+const sound = createSound({ reduced: reducedMotion });
+let lastDetentSlot = 0;
 
 wheelTicks.innerHTML = Array.from({ length: 11 }, (_, i) => {
   const y = 28 + i * 48;
@@ -131,14 +138,14 @@ function markShapes(kind) {
   if (kind === "nodes") {
     return `<circle cx="24" cy="32" r="7" ${common}/><circle cx="60" cy="18" r="7" ${common}/><circle cx="96" cy="40" r="7" ${common}/><path d="M31 30 L53 21 M67 22 L89 36" ${common}/>`;
   }
-  if (kind === "wave") {
-    return `<path d="M8 34 C 22 10, 34 54, 50 32 S 78 12, 94 34 S 112 48, 114 30" ${common}/>`;
+  if (kind === "pipe") {
+    return `<path d="M10 18 H110 M10 32 H110 M10 46 H110" ${common}/><circle cx="28" cy="18" r="3" ${common}/><circle cx="62" cy="32" r="3" ${common}/><circle cx="90" cy="46" r="3" ${common}/>`;
   }
-  if (kind === "stack") {
-    return `<rect x="28" y="12" width="64" height="12" ${common}/><rect x="22" y="26" width="76" height="12" ${common}/><rect x="16" y="40" width="88" height="12" ${common}/>`;
+  if (kind === "orbit") {
+    return `<circle cx="60" cy="31" r="10" ${common}/><circle cx="60" cy="31" r="18" ${common}/><circle cx="60" cy="31" r="26" ${common}/><circle cx="78" cy="31" r="2.4" ${common}/>`;
   }
-  if (kind === "path") {
-    return `<path d="M14 46 C 34 46, 34 16, 58 16 S 86 46, 108 28" ${common}/><circle cx="14" cy="46" r="3" ${common}/><circle cx="108" cy="28" r="3" ${common}/>`;
+  if (kind === "mesh") {
+    return `<path d="M12 40 L28 22 L46 36 L64 16 L82 34 L108 20 M12 48 L30 34 L50 46 L70 28 L90 42 L110 30" ${common}/>`;
   }
   return `<rect x="10" y="10" width="100" height="42" ${common}/><path d="M10 24 H110 M40 10 V52 M78 10 V52" ${common}/>`;
 }
@@ -154,7 +161,7 @@ function fullBuffer() {
       "// sodium/shell.sodium",
       "// one viewport. layers, not rooms.",
       "",
-      'const owner = "Saltrick Pajon"',
+      'const owner = "Jerald"',
       'const role = "software engineer"',
       'const layers = ["wall", "wheel", "drawing", "editor", "terminal"]',
       "",
@@ -170,12 +177,13 @@ function fullBuffer() {
       "",
       "enter  opens the shell",
       ":theme opens the colorscheme picker",
+      "m      toggles sound, muted by default",
     ];
   }
   if (state.buffer === "about") {
     return [
       "// about.sodium",
-      'const owner = "Saltrick Pajon"',
+      'const owner = "Jerald"',
       'const role = "software engineer"',
       "",
       "// About slot",
@@ -386,7 +394,7 @@ function renderPane(drawInfo) {
   ]
     .map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`)
     .join("");
-  const info = drawInfo || { label: "carrier frame", grow: 1, edges: 0, nodes: 0, spin: 0 };
+  const info = drawInfo || lastDraw;
   plotCaption.textContent = `${info.label} · slot ${slot.id} · unfilled`;
   telemetry.innerHTML = [
     ["frame", `${state.frameMs.toFixed(1)} ms`],
@@ -408,7 +416,7 @@ function renderSide() {
   const slot = SLOTS[state.slot];
   sideBody.innerHTML = `
     <p class="slot-kicker">About slot</p>
-    <p>Saltrick Pajon</p>
+    <p>Jerald</p>
     <p>Software engineer</p>
     <p class="dim">Introduction unfilled. Placeholder, not a biography.</p>
     <p class="slot-kicker">Buffers</p>
@@ -438,6 +446,8 @@ function syncStatus() {
   themeBtn.textContent = `:theme ${state.theme}`;
   enterHint.textContent = state.phase === "intro" ? "// one shell. layered." : "// wheel, drawing, terminal";
   xrayBtn.setAttribute("aria-pressed", state.xray ? "true" : "false");
+  soundBtn.textContent = state.sound ? "sound on" : "sound off";
+  soundBtn.setAttribute("aria-pressed", state.sound ? "true" : "false");
 }
 
 function render(drawInfo) {
@@ -470,6 +480,7 @@ function closeThemePicker() {
 
 function setTheme(name) {
   if (!THEME_IDS.includes(name)) return false;
+  const changed = state.theme !== name;
   state.theme = name;
   document.body.dataset.theme = name;
   document.body.classList.remove("is-theming");
@@ -477,6 +488,7 @@ function setTheme(name) {
   document.body.classList.add("is-theming");
   renderThemeList();
   syncStatus();
+  if (changed) sound.theme();
   return true;
 }
 
@@ -486,8 +498,9 @@ function setMode(mode) {
   editorMode.textContent = mode.toUpperCase();
 }
 
-function pulseKey(char) {
+function pulseKey(char, kind = "user") {
   rig.press(char);
+  sound.click(kind);
   document.body.classList.remove("is-keyed");
   void document.body.offsetWidth;
   document.body.classList.add("is-keyed");
@@ -505,6 +518,10 @@ function setSlot(index, announce) {
   state.slot = next;
   wheelMotion.target += delta;
   schematic.setSlot(next);
+  if (next !== lastDetentSlot) {
+    lastDetentSlot = next;
+    sound.detent();
+  }
   if (state.phase === "shell") state.buffer = "work";
   state.cursor = 0;
   state.column = 0;
@@ -521,7 +538,7 @@ function retypeSlot() {
   return enqueueTerm(async () => {
     termMode.textContent = "RUN";
     stTerm.textContent = "terminal typing";
-    await typeLine(`saltrick@sodium:~$ open ${slot.id}`, "is-cmd");
+    await typeLine(`${PROMPT} open ${slot.id}`, "is-cmd");
     printLine(`slot ${slot.id} · unfilled placeholder`, "is-dim");
     termMode.textContent = "READY";
     stTerm.textContent = "terminal ready";
@@ -567,6 +584,8 @@ function openShell() {
   state.phase = "burst";
   setHud("opening");
   syncStatus();
+  sound.unlock();
+  sound.burst();
   const box = document.getElementById("editor").getBoundingClientRect();
   fx.burst({ x: box.left, y: box.top, w: box.width, h: box.height }, revealShell);
 }
@@ -599,7 +618,7 @@ async function typeLine(text, kind = "") {
     for (const ch of text) {
       line.textContent += ch;
       line.append(caret);
-      pulseKey(ch);
+      pulseKey(ch, "auto");
       termOut.scrollTop = termOut.scrollHeight;
       await wait(16);
     }
@@ -622,14 +641,14 @@ async function bootTerminal() {
   return enqueueTerm(async () => {
     termMode.textContent = "RUN";
     stTerm.textContent = "terminal typing";
-    await typeLine("saltrick@sodium:~$ whoami", "is-cmd");
-    printLine("Saltrick Pajon");
+    await typeLine(`${PROMPT} whoami`, "is-cmd");
+    printLine("Jerald");
     printLine("Software engineer", "is-dim");
     await wait(120);
-    await typeLine("saltrick@sodium:~$ ls", "is-cmd");
+    await typeLine(`${PROMPT} ls`, "is-cmd");
     SLOTS.forEach((slot) => printLine(`${slot.id}  unfilled`, "is-dim"));
     await wait(120);
-    await typeLine("saltrick@sodium:~$ open work", "is-cmd");
+    await typeLine(`${PROMPT} open work`, "is-cmd");
     printLine("Slots are unfilled placeholders. Type help.", "is-dim");
     termMode.textContent = "READY";
     stTerm.textContent = "terminal ready";
@@ -649,14 +668,22 @@ function helpLines() {
     "open <slot>       select a project slot",
     "theme <name>      ink, phosphor, amber, blueprint, vellum",
     "xray              toggle the layer inspector",
+    "sound [on|off]    toggle tactile sound",
     "layers            list the page layers",
     "history           show recent commands",
     "clear             wipe the terminal",
   ];
 }
 
+function setSound(on) {
+  state.sound = sound.setEnabled(on);
+  syncStatus();
+  return state.sound;
+}
+
 function toggleXray(force) {
   state.xray = typeof force === "boolean" ? force : !state.xray;
+  sound.xray();
   document.body.classList.toggle("is-xray", state.xray);
   xray.hidden = !state.xray;
   xrayLayers.innerHTML = LAYERS.map(([z, name]) => `<li>${z} · ${name}</li>`).join("");
@@ -673,7 +700,7 @@ function execute(raw) {
 }
 
 async function runCommand(input) {
-  printLine(`saltrick@sodium:~$ ${input}`, "is-cmd");
+  printLine(`${PROMPT} ${input}`, "is-cmd");
   const [cmd, ...rest] = input.split(/\s+/);
   const arg = rest.join(" ");
   const name = cmd.toLowerCase();
@@ -683,7 +710,7 @@ async function runCommand(input) {
     return;
   }
   if (name === "whoami") {
-    printLine("Saltrick Pajon");
+    printLine("Jerald");
     printLine("Software engineer. Portfolio entries are placeholders until they are added.", "is-dim");
     return;
   }
@@ -725,6 +752,17 @@ async function runCommand(input) {
     printLine(state.xray ? "Layer inspector on." : "Layer inspector off.");
     return;
   }
+  if (name === "sound") {
+    const mode = arg.toLowerCase();
+    if (mode && mode !== "on" && mode !== "off") {
+      printLine("Use sound, sound on, or sound off.", "is-dim");
+      return;
+    }
+    const next = mode === "on" ? true : mode === "off" ? false : !state.sound;
+    setSound(next);
+    printLine(state.sound ? "Sound on." : "Sound off.");
+    return;
+  }
   if (name === "layers") {
     printLine(LAYERS.map(([z, layer]) => `${z} ${layer}`).join(" · "));
     return;
@@ -754,6 +792,10 @@ function complete(input) {
   if (parts[0] === "open") {
     const hits = ["1", "2", "3", "4", "5", "work"].filter((slot) => slot.startsWith(parts[1] || ""));
     if (hits.length === 1) return `open ${hits[0]}`;
+  }
+  if (parts[0] === "sound") {
+    const hits = ["on", "off"].filter((mode) => mode.startsWith((parts[1] || "").toLowerCase()));
+    if (hits.length === 1) return `sound ${hits[0]}`;
   }
   return input;
 }
@@ -816,6 +858,10 @@ cmdline.addEventListener("submit", (event) => {
     toggleXray();
     return;
   }
+  if (value === "sound" || value.startsWith("sound ")) {
+    execute(value);
+    return;
+  }
   execute(value);
 });
 
@@ -829,6 +875,10 @@ themeBtnDock.addEventListener("click", () => {
   else closeThemePicker();
 });
 xrayBtn.addEventListener("click", () => toggleXray());
+soundBtn.addEventListener("click", () => {
+  sound.unlock();
+  setSound(!state.sound);
+});
 
 themeList.addEventListener("click", (event) => {
   const option = event.target.closest("[data-theme]");
@@ -869,6 +919,10 @@ function endDrag() {
   state.slot = slot;
   wheelMotion.target = snapped;
   schematic.setSlot(slot);
+  if (slot !== lastDetentSlot) {
+    lastDetentSlot = slot;
+    sound.detent();
+  }
   if (reducedMotion) wheelMotion.current = snapped;
   if (state.phase === "shell") {
     state.buffer = "work";
@@ -894,9 +948,14 @@ document.querySelectorAll(".window").forEach((win) => {
   win.addEventListener("pointerdown", () => focusLayer(win.dataset.layer));
 });
 
+window.addEventListener("pointerdown", () => {
+  sound.unlock();
+});
+
 window.addEventListener("keydown", (event) => {
+  sound.unlock();
   const typing = event.target === termIn || event.target === cmdIn;
-  if (event.key.length === 1 || event.key === "Backspace" || event.key === "Enter") {
+  if (event.target !== termIn && (event.key.length === 1 || event.key === "Backspace" || event.key === "Enter")) {
     pulseKey(event.key.length === 1 ? event.key : " ");
   }
   if (event.key === "Escape") {
@@ -928,6 +987,10 @@ window.addEventListener("keydown", (event) => {
   }
   if (event.key === "x") {
     toggleXray();
+    return;
+  }
+  if (event.key === "m") {
+    setSound(!state.sound);
     return;
   }
   if (state.phase === "intro") return;
@@ -984,7 +1047,7 @@ function tickIntro(now) {
   if (state.typed < flat.length) {
     const ch = flat[state.typed];
     state.typed += 1;
-    if (ch && ch !== "\n") pulseKey(ch);
+    if (ch && ch !== "\n") pulseKey(ch, "auto");
     setMode("insert");
     renderEditor();
     return;
@@ -1039,6 +1102,7 @@ function loop(now) {
     wheelFx.emit(Math.abs(wheelMotion.velocity));
     wheelFx.draw(colors().accent);
     const info = schematic.draw(now, colors());
+    lastDraw = info;
     if (state.frames % 8 === 0) renderPane(info);
   }
 
@@ -1061,6 +1125,7 @@ function loop(now) {
       `wheel   ${wheelMotion.current.toFixed(2)}`,
       `slot    ${SLOTS[state.slot].id}`,
       `theme   ${state.theme}`,
+      `sound   ${state.sound ? "on" : "off"}`,
     ].join("\n");
   }
 

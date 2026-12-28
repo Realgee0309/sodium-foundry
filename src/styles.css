@@ -575,6 +575,22 @@ body.is-xray .wall-depth { opacity: 0.2; }
   overflow: hidden;
   white-space: nowrap;
 }
+.status-btn {
+  border: 1px solid var(--line);
+  padding: 0.04rem 0.38rem;
+  color: var(--ink);
+  font: inherit;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.status-btn:hover,
+.status-btn:focus-visible,
+.status-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  outline: none;
+}
 .status-graph { display: inline-flex; align-items: center; gap: 0.35rem; margin-left: auto; }
 #spark { width: 92px; height: 16px; }
 #st-clock, #st-hud { color: var(--ink); }
@@ -688,7 +704,7 @@ body[data-phase="draw"] .rig { grid-column: 1 / -1; }
   .wall { grid-template-columns: 1fr; opacity: 0.12; }
   .wall-col.alt, .wall-depth, .reticle { display: none; }
   .status { gap: 0.35rem; font-size: 0.56rem; }
-  #st-slot, #st-buffer, #st-theme { display: none; }
+  #st-slot, #st-buffer, #st-theme, #st-term { display: none; }
   .status-graph { margin-left: auto; }
   #spark { width: 64px; }
   .rig svg { height: 48px; }

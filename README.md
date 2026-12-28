@@ -1,6 +1,6 @@
 # SODIUM
 
-Saltrick Pajon's software engineer portfolio, built as one layered shell.
+Jerald's software engineer portfolio, built as one layered shell.
 
 The page is a single viewport. A drifting code wall sits behind a curved project wheel, a procedural drawing, an editor, a terminal, a split-key matrix, and a status bar.
 
@@ -29,9 +29,12 @@ npm run preview
 - `:` opens the command line
 - `x` toggles the layer inspector
 - `:theme` opens the colorscheme picker
+- `m` toggles sound when the terminal is not focused
 
 Themes: `ink`, `phosphor`, `amber`, `blueprint`, `vellum`.
 
-Terminal commands: `help`, `whoami`, `ls`, `about`, `work`, `stack`, `contact`, `open`, `theme`, `xray`, `layers`, `history`, `clear`.
+Terminal commands: `help`, `whoami`, `ls`, `about`, `work`, `stack`, `contact`, `open`, `theme`, `xray`, `sound`, `layers`, `history`, `clear`.
+
+Sound starts muted. `sound`, `sound on`, and `sound off` control the synthesizer. Each project slot draws its own wireframe, and the drawing morphs when the wheel moves.
 
 Motion quiets itself when the system asks for reduced motion.
