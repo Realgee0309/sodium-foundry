@@ -21,8 +21,11 @@
     <a class="skip" href="#terminal">Skip to the terminal</a>
 
     <div class="wall" id="wall" aria-hidden="true"></div>
+    <div class="wall-depth" id="wall-depth" aria-hidden="true"></div>
     <div class="wall-glow" id="wall-glow" aria-hidden="true"></div>
     <div class="scan" aria-hidden="true"></div>
+    <div class="beam" id="beam" aria-hidden="true"></div>
+    <div class="theme-wash" id="theme-wash" aria-hidden="true"></div>
 
     <header class="chrome">
       <a class="mark" href="#editor">
@@ -30,14 +33,22 @@
         SODIUM
         <span class="mark-bracket" aria-hidden="true">]</span>
       </a>
-      <p class="chrome-note">layered portfolio shell</p>
-      <button class="chrome-btn" id="theme-btn" type="button">:theme</button>
+      <p class="chrome-note">Saltrick Pajon · software engineer</p>
+      <div class="chrome-end">
+        <span class="chrome-layers">6 layers</span>
+        <button class="chrome-btn" id="theme-btn" type="button">:theme</button>
+      </div>
     </header>
 
     <main class="desk" id="desk">
       <section class="wheel" id="wheel" aria-label="Project wheel">
-        <p class="wheel-label">~/work</p>
+        <p class="wheel-label">~/work · wheel</p>
+        <svg class="wheel-rail" viewBox="0 0 220 520" aria-hidden="true">
+          <path id="wheel-arc" d="M28 18 C 168 90, 168 430, 28 502" fill="none" />
+          <path class="wheel-arc-soft" d="M48 36 C 150 104, 150 416, 48 484" fill="none" />
+        </svg>
         <div class="wheel-track" id="wheel-track"></div>
+        <p class="wheel-readout" id="wheel-readout">slot 01 · unfilled</p>
       </section>
 
       <section class="window editor" id="editor" data-layer="editor" tabindex="-1">
@@ -57,41 +68,15 @@
         <header class="win-bar">
           <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
           <span id="pane-title">slot · 01</span>
-          <span class="win-mode">SLOT</span>
+          <span class="win-mode">UNFILLED</span>
         </header>
         <div class="pane-body">
-          <figure class="diagram" id="diagram" aria-label="Placeholder project diagram">
-            <svg viewBox="0 0 320 180" role="img" aria-labelledby="diagram-title">
-              <title id="diagram-title">Placeholder diagram for a project slot</title>
-              <rect x="8" y="8" width="304" height="164" fill="none" stroke="currentColor" stroke-opacity="0.35" />
-              <path d="M28 140 H292" stroke="currentColor" stroke-opacity="0.25" />
-              <path d="M28 40 V140" stroke="currentColor" stroke-opacity="0.25" />
-              <rect class="diagram-block" x="52" y="48" width="86" height="54" fill="none" stroke="currentColor" />
-              <rect class="diagram-block" x="168" y="36" width="104" height="40" fill="none" stroke="currentColor" />
-              <rect class="diagram-block" x="148" y="92" width="124" height="36" fill="none" stroke="currentColor" />
-              <path d="M138 74 H168 M220 76 V92" stroke="currentColor" stroke-opacity="0.7" />
-              <text x="28" y="28" fill="currentColor" font-size="10">project slot</text>
-              <text x="28" y="164" fill="currentColor" font-size="10">drawing placeholder</text>
-            </svg>
-          </figure>
+          <figure class="diagram" id="diagram" aria-label="Placeholder project diagram"></figure>
           <div class="slot-readout">
             <p class="slot-kicker" id="pane-kicker">Project slot</p>
-            <h1 id="pane-heading">Add a project</h1>
-            <p id="pane-copy">Placeholder. Name, role, and outcome are not filled in.</p>
-            <dl class="stats" aria-label="Stats slot">
-              <div>
-                <dt>Stats slot</dt>
-                <dd>Add a count</dd>
-              </div>
-              <div>
-                <dt>Links slot</dt>
-                <dd>Add a link</dd>
-              </div>
-              <div>
-                <dt>Notes slot</dt>
-                <dd>Add a note</dd>
-              </div>
-            </dl>
+            <h1 id="pane-heading">Slot 01</h1>
+            <p id="pane-copy">Placeholder slot. Name, role, and outcome are not filled in.</p>
+            <dl class="fields" id="pane-fields"></dl>
           </div>
         </div>
       </section>
@@ -111,31 +96,27 @@
 
       <aside class="window side" id="side" data-layer="side">
         <header class="win-bar">
-          <span>shell notes</span>
+          <span>index · slots</span>
+          <span class="win-mode">OPEN</span>
         </header>
-        <div class="side-body" id="side-body">
-          <p class="slot-kicker">About slot</p>
-          <p>Saltrick Pajon</p>
-          <p>Software engineer</p>
-          <p class="dim">Add a short introduction. This line is a placeholder, not a biography.</p>
-          <p class="slot-kicker">Contact slot</p>
-          <p class="dim">Add an email.</p>
-          <p class="dim">Add a profile or site link.</p>
-        </div>
+        <div class="side-body" id="side-body"></div>
       </aside>
 
       <div class="enter-dock">
-        <p class="enter-hint">// one shell. layered.</p>
+        <p class="enter-hint" id="enter-hint">// one shell. layered.</p>
         <button class="enter-btn" id="enter-btn" type="button">enter <span aria-hidden="true">↵</span></button>
       </div>
 
       <figure class="keymap" aria-label="Keyboard map">
         <figcaption>keys</figcaption>
+        <div class="key-grid" aria-hidden="true">
+          <span>1</span><span>2</span><span>3</span><span>4</span>
+          <span>j</span><span>k</span><span>/</span><span>:</span>
+        </div>
         <div class="keys">
           <span>j k</span><small>wheel</small>
           <span>1 4</span><small>buffers</small>
           <span>/</span><small>terminal</small>
-          <span>:</span><small>command</small>
           <span>↵</span><small>open</small>
         </div>
       </figure>
@@ -151,7 +132,7 @@
       <span id="st-mode">VIEW</span>
       <span id="st-theme">theme ink</span>
       <span id="st-buffer">buffer intro</span>
-      <span id="st-slot">slot 01 · placeholder</span>
+      <span id="st-slot">slot 01 · unfilled</span>
       <span id="st-term">terminal ready</span>
       <span class="status-graph" aria-label="Visitor slot">
         visitor slot

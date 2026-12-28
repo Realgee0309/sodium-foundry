@@ -6,39 +6,45 @@ const BUFFERS = ["about", "work", "stack", "contact"];
 const COMMANDS = ["help", "whoami", "about", "work", "stack", "contact", "open", "theme", "layers", "history", "clear"];
 
 const SLOTS = [
-  { id: "01", title: "Project slot", body: "Add a project. Placeholder: name, role, and outcome are not filled in." },
-  { id: "02", title: "Project slot", body: "Add a project. Placeholder, not a case study." },
-  { id: "03", title: "Project slot", body: "Add a project. Placeholder for links and notes." },
-  { id: "04", title: "Project slot", body: "Add a project. Placeholder for a drawing and a summary." },
-  { id: "05", title: "Project slot", body: "Add a project. Placeholder until a real entry is written." },
+  { id: "01", mark: "grid" },
+  { id: "02", mark: "nodes" },
+  { id: "03", mark: "wave" },
+  { id: "04", mark: "stack" },
+  { id: "05", mark: "path" },
 ];
 
 const STACK = [
-  { id: "01", title: "Stack slot", body: "Add a language." },
-  { id: "02", title: "Stack slot", body: "Add a tool." },
-  { id: "03", title: "Stack slot", body: "Add a platform." },
-  { id: "04", title: "Stack slot", body: "Add a practice." },
+  { id: "01", label: "Stack slot", field: "language" },
+  { id: "02", label: "Stack slot", field: "tool" },
+  { id: "03", label: "Stack slot", field: "platform" },
+  { id: "04", label: "Stack slot", field: "practice" },
 ];
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 if (reducedMotion) document.body.classList.add("reduce-motion");
 
 const wall = document.getElementById("wall");
+const wallDepth = document.getElementById("wall-depth");
 const editorBody = document.getElementById("editor-body");
 const editorFile = document.getElementById("editor-file");
 const editorPath = document.getElementById("editor-path");
 const editorPos = document.getElementById("editor-pos");
 const editorMode = document.getElementById("editor-mode");
+const wheel = document.getElementById("wheel");
 const wheelTrack = document.getElementById("wheel-track");
+const wheelReadout = document.getElementById("wheel-readout");
 const paneTitle = document.getElementById("pane-title");
 const paneKicker = document.getElementById("pane-kicker");
 const paneHeading = document.getElementById("pane-heading");
 const paneCopy = document.getElementById("pane-copy");
+const paneFields = document.getElementById("pane-fields");
+const diagram = document.getElementById("diagram");
 const termOut = document.getElementById("term-out");
 const termForm = document.getElementById("term-form");
 const termIn = document.getElementById("term-in");
 const termMode = document.getElementById("term-mode");
 const enterBtn = document.getElementById("enter-btn");
+const enterHint = document.getElementById("enter-hint");
 const themeBtn = document.getElementById("theme-btn");
 const cmdline = document.getElementById("cmdline");
 const cmdIn = document.getElementById("cmd-in");
@@ -56,12 +62,15 @@ const state = {
   slot: 0,
   theme: "ink",
   cursor: 0,
+  column: 0,
   history: [],
   historyIndex: 0,
   started: Date.now(),
 };
 
-mountWall(wall);
+const wheelMotion = { current: 0, target: 0, dragging: false, lastY: 0, lastX: 0 };
+
+mountWall(wall, wallDepth);
 document.body.classList.add("is-booting");
 window.setTimeout(() => document.body.classList.remove("is-booting"), reducedMotion ? 0 : 900);
 
@@ -82,6 +91,27 @@ function paint(line) {
     .replace(/\u0000(\d+)\u0000/g, (_, index) => parts[Number(index)]);
 }
 
+function markShapes(kind) {
+  const common = 'fill="none" stroke="currentColor" stroke-width="1.2"';
+  if (kind === "nodes") {
+    return `<circle cx="24" cy="32" r="7" ${common}/><circle cx="60" cy="18" r="7" ${common}/><circle cx="96" cy="40" r="7" ${common}/><path d="M31 30 L53 21 M67 22 L89 36" ${common}/>`;
+  }
+  if (kind === "wave") {
+    return `<path d="M8 34 C 22 10, 34 54, 50 32 S 78 12, 94 34 S 112 48, 114 30" ${common}/>`;
+  }
+  if (kind === "stack") {
+    return `<rect x="28" y="12" width="64" height="12" ${common}/><rect x="22" y="26" width="76" height="12" ${common}/><rect x="16" y="40" width="88" height="12" ${common}/>`;
+  }
+  if (kind === "path") {
+    return `<path d="M14 46 C 34 46, 34 16, 58 16 S 86 46, 108 28" ${common}/><circle cx="14" cy="46" r="3" ${common}/><circle cx="108" cy="28" r="3" ${common}/>`;
+  }
+  return `<rect x="10" y="10" width="100" height="42" ${common}/><path d="M10 24 H110 M40 10 V52 M78 10 V52" ${common}/>`;
+}
+
+function markSvg(kind) {
+  return `<svg viewBox="0 0 120 62" aria-hidden="true">${markShapes(kind)}</svg>`;
+}
+
 function bufferLines() {
   const slot = SLOTS[state.slot];
   if (state.buffer === "intro") {
@@ -91,8 +121,15 @@ function bufferLines() {
       "",
       'const owner = "Saltrick Pajon"',
       'const role = "software engineer"',
+      'const layers = ["wall", "wheel", "editor", "pane", "terminal"]',
       "",
-      "// about, work, stack, and contact are slots",
+      "function openShell() {",
+      "  wheel.align()",
+      "  terminal.ready()",
+      "  return compose(layers)",
+      "}",
+      "",
+      "// about, work, stack, and contact stay unfilled",
       "// until the real entries are added.",
       "",
       "enter  opens the shell",
@@ -106,25 +143,27 @@ function bufferLines() {
       'const role = "software engineer"',
       "",
       "// About slot",
-      "// Add a short introduction.",
-      "// This line is a placeholder, not a biography.",
+      "// introduction: unfilled",
+      "// This buffer is a placeholder, not a biography.",
     ];
   }
   if (state.buffer === "work") {
     return [
       `// work/${slot.id}.sodium`,
       `slot ${slot.id}`,
-      slot.title,
-      slot.body,
+      "state     unfilled",
+      "name      —",
+      "role      —",
+      "outcome   —",
       "",
-      "// Stats slot",
-      "// Add a count. No figures are listed yet.",
+      "// Placeholder slot. No project is listed yet.",
+      "// Counts stay empty until real figures exist.",
     ];
   }
   if (state.buffer === "stack") {
     return [
       "// stack.sodium",
-      ...STACK.map((item) => `${item.id}  ${item.title}  ${item.body}`),
+      ...STACK.map((item) => `${item.id}  ${item.label}  ${item.field}  —`),
       "",
       "// Skills are not filled in.",
     ];
@@ -132,69 +171,139 @@ function bufferLines() {
   return [
     "// contact.sodium",
     "// Contact slot",
-    "Email   Add an email.",
-    "Link    Add a profile or site link.",
-    "Note    Add a line about how to get in touch.",
+    "email   —",
+    "link    —",
+    "note    —",
+    "",
+    "// Contact details are not on this site yet.",
   ];
 }
 
 function renderEditor() {
   const lines = bufferLines();
-  state.cursor = Math.min(state.cursor, lines.length - 1);
+  state.cursor = Math.min(state.cursor, Math.max(0, lines.length - 1));
+  const current = lines[state.cursor] || "";
+  state.column = Math.min(state.column, current.length);
   editorBody.innerHTML = lines
     .map((line, i) => {
-      const caret = i === state.cursor ? '<span class="caret" aria-hidden="true"></span>' : "";
-      return `<div class="ed-line${i === state.cursor ? " is-cursor" : ""}"><span class="ln">${i + 1}</span><code>${paint(line)}${caret}</code></div>`;
+      let body = paint(line);
+      if (i === state.cursor) {
+        const left = escapeHtml(line.slice(0, state.column));
+        const right = escapeHtml(line.slice(state.column));
+        body = `${paint(line.slice(0, state.column))}<span class="caret" aria-hidden="true"></span>${right ? escapeHtml(line.slice(state.column)) : ""}`;
+        if (!line) body = '<span class="caret" aria-hidden="true"></span>';
+        void left;
+      }
+      return `<div class="ed-line${i === state.cursor ? " is-cursor" : ""}"><span class="ln">${String(i + 1).padStart(2, "0")}</span><code>${body}</code></div>`;
     })
     .join("");
   const file = state.buffer === "intro" ? "shell.sodium" : `${state.buffer}.sodium`;
   editorFile.textContent = file;
   editorPath.textContent = `~/sodium/${file}`;
-  editorPos.textContent = `${state.cursor + 1}:1`;
+  editorPos.textContent = `${state.cursor + 1}:${state.column + 1}`;
   editorMode.textContent = state.phase === "intro" ? "VIEW" : "READ";
 }
 
-function renderWheel() {
+function renderDiagram() {
+  const slot = SLOTS[state.slot];
+  diagram.innerHTML = `<svg viewBox="0 0 320 118" role="img" aria-label="Placeholder diagram for slot ${slot.id}">
+    <rect x="6" y="6" width="308" height="106" fill="none" stroke="currentColor" stroke-opacity="0.35"/>
+    <text x="16" y="22" fill="currentColor" font-size="10">slot ${slot.id} · unfilled</text>
+    <g transform="translate(100 28)">${markShapes(slot.mark)}</g>
+    <text x="16" y="102" fill="currentColor" font-size="10">drawing placeholder</text>
+  </svg>`;
+}
+
+function wrappedOffset(index, center) {
+  let offset = index - center;
+  const half = SLOTS.length / 2;
+  if (offset > half) offset -= SLOTS.length;
+  if (offset < -half) offset += SLOTS.length;
+  return offset;
+}
+
+function placeWheel() {
   const mobile = window.innerWidth < 900;
+  const rect = wheelTrack.getBoundingClientRect();
   if (wheelTrack.childElementCount !== SLOTS.length) {
     wheelTrack.innerHTML = SLOTS.map(
       (slot, index) =>
-        `<button class="wheel-card" type="button" data-slot="${index}"><small>Project slot ${slot.id}</small><strong>Add a project</strong><span>${slot.body}</span></button>`
+        `<button class="wheel-card" type="button" data-slot="${index}">${markSvg(slot.mark)}<small>slot ${slot.id}</small><strong>unfilled</strong><span>placeholder</span></button>`
     ).join("");
   }
   [...wheelTrack.children].forEach((card, index) => {
-    let offset = index - state.slot;
-    if (offset > 2) offset -= SLOTS.length;
-    if (offset < -2) offset += SLOTS.length;
-    const active = index === state.slot;
+    const offset = wrappedOffset(index, wheelMotion.current);
+    const active = Math.abs(offset) < 0.5;
     card.classList.toggle("is-active", active);
-    card.style.zIndex = String(10 - Math.abs(offset));
-    card.style.opacity = mobile ? (Math.abs(offset) > 1 ? "0.2" : "1") : String(1 - Math.abs(offset) * 0.16);
-    card.style.transform = mobile
-      ? `translate(-50%, -50%) translateX(${offset * 124}px) scale(${active ? 1 : 0.9})`
-      : `translate(-50%, -50%) translate(${Math.sin(offset * 0.55) * 36}px, ${offset * 96}px) rotate(${offset * -7}deg) scale(${active ? 1 : 0.92})`;
+    card.style.zIndex = String(20 - Math.round(Math.abs(offset) * 4));
+    card.style.opacity = String(Math.max(0.18, 1 - Math.abs(offset) * 0.22));
+    if (mobile) {
+      const x = rect.width / 2 + offset * 108;
+      const y = rect.height / 2 + Math.abs(offset) * 8;
+      const rot = offset * 8;
+      card.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${rot}deg) scale(${active ? 1 : 0.88})`;
+      return;
+    }
+    const radius = Math.min(210, rect.height * 0.4);
+    const angle = offset * 0.36;
+    const cx = 8;
+    const cy = rect.height * 0.5;
+    const x = cx + Math.cos(angle) * radius;
+    const y = cy + Math.sin(angle) * radius;
+    const rot = offset * 7;
+    const scale = active ? 1 : 0.88;
+    card.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${rot}deg) scale(${scale})`;
   });
+}
+
+function tickWheel() {
+  if (!reducedMotion && !wheelMotion.dragging) {
+    wheelMotion.current += (wheelMotion.target - wheelMotion.current) * 0.16;
+    if (Math.abs(wheelMotion.target - wheelMotion.current) < 0.001) wheelMotion.current = wheelMotion.target;
+  } else if (reducedMotion) {
+    wheelMotion.current = wheelMotion.target;
+  }
+  placeWheel();
+  if (!reducedMotion) requestAnimationFrame(tickWheel);
 }
 
 function renderPane() {
   const slot = SLOTS[state.slot];
   paneTitle.textContent = `slot · ${slot.id}`;
-  paneKicker.textContent = slot.title;
-  paneHeading.textContent = "Add a project";
-  paneCopy.textContent = slot.body;
-  stSlot.textContent = `slot ${slot.id} · placeholder`;
+  paneKicker.textContent = "Project slot";
+  paneHeading.textContent = `Slot ${slot.id}`;
+  paneCopy.textContent = "Placeholder slot. Name, role, and outcome are not filled in.";
+  paneFields.innerHTML = [
+    ["name", "—"],
+    ["role", "—"],
+    ["outcome", "—"],
+    ["links", "—"],
+    ["counts", "—"],
+  ]
+    .map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`)
+    .join("");
+  renderDiagram();
+  stSlot.textContent = `slot ${slot.id} · unfilled`;
+  wheelReadout.textContent = `slot ${slot.id} · unfilled`;
 }
 
 function renderSide() {
-  if (state.buffer === "stack") {
-    sideBody.innerHTML = `<p class="slot-kicker">Stack slot</p>${STACK.map((item) => `<p>${item.title} · ${item.body}</p>`).join("")}`;
-    return;
-  }
-  if (state.buffer === "contact") {
-    sideBody.innerHTML = `<p class="slot-kicker">Contact slot</p><p class="dim">Add an email.</p><p class="dim">Add a profile or site link.</p><p class="dim">Add a line about how to get in touch.</p>`;
-    return;
-  }
-  sideBody.innerHTML = `<p class="slot-kicker">About slot</p><p>Saltrick Pajon</p><p>Software engineer</p><p class="dim">Add a short introduction. This line is a placeholder, not a biography.</p><p class="slot-kicker">Contact slot</p><p class="dim">Add an email.</p><p class="dim">Add a profile or site link.</p>`;
+  const slot = SLOTS[state.slot];
+  sideBody.innerHTML = `
+    <p class="slot-kicker">About slot</p>
+    <p>Saltrick Pajon</p>
+    <p>Software engineer</p>
+    <p class="dim">Introduction unfilled. Placeholder, not a biography.</p>
+    <p class="slot-kicker">Buffers</p>
+    <div class="side-list">
+      <span>01 about · unfilled</span>
+      <span>02 work · slot ${slot.id}</span>
+      <span>03 stack · unfilled</span>
+      <span>04 contact · unfilled</span>
+    </div>
+    <p class="slot-kicker">Contact slot</p>
+    <p class="dim">email — · link — · note —</p>
+  `;
 }
 
 function syncStatus() {
@@ -204,11 +313,12 @@ function syncStatus() {
   stTheme.textContent = `theme ${state.theme}`;
   stBuffer.textContent = `buffer ${state.buffer}`;
   themeBtn.textContent = `:theme ${state.theme}`;
+  enterHint.textContent = state.phase === "intro" ? "// one shell. layered." : "// wheel, editor, terminal";
 }
 
 function render() {
   renderEditor();
-  renderWheel();
+  placeWheel();
   renderPane();
   renderSide();
   syncStatus();
@@ -218,19 +328,27 @@ function setTheme(name) {
   if (!THEMES.includes(name)) return false;
   state.theme = name;
   document.body.dataset.theme = name;
+  document.body.classList.remove("is-theming");
+  void document.body.offsetWidth;
+  document.body.classList.add("is-theming");
   syncStatus();
   return true;
 }
 
 function cycleTheme() {
-  const next = THEMES[(THEMES.indexOf(state.theme) + 1) % THEMES.length];
-  setTheme(next);
+  setTheme(THEMES[(THEMES.indexOf(state.theme) + 1) % THEMES.length]);
 }
 
 function setSlot(index) {
-  state.slot = (index + SLOTS.length) % SLOTS.length;
+  const next = (index + SLOTS.length) % SLOTS.length;
+  let delta = next - state.slot;
+  if (delta > SLOTS.length / 2) delta -= SLOTS.length;
+  if (delta < -SLOTS.length / 2) delta += SLOTS.length;
+  state.slot = next;
+  wheelMotion.target += delta;
   if (state.phase === "shell") state.buffer = "work";
   state.cursor = 0;
+  state.column = 0;
   render();
 }
 
@@ -238,7 +356,11 @@ function setBuffer(name) {
   if (name === "intro" || BUFFERS.includes(name)) {
     state.buffer = name;
     state.cursor = 0;
+    state.column = 0;
     if (name !== "intro") openShell(false);
+    editorBody.classList.remove("is-switching");
+    void editorBody.offsetWidth;
+    editorBody.classList.add("is-switching");
     render();
   }
 }
@@ -274,11 +396,15 @@ async function typeLine(text, kind = "") {
   if (reducedMotion) {
     line.textContent = text;
   } else {
+    const caret = document.createElement("span");
+    caret.className = "term-caret";
     for (const ch of text) {
       line.textContent += ch;
+      line.append(caret);
       termOut.scrollTop = termOut.scrollHeight;
-      await wait(16);
+      await wait(14);
     }
+    caret.remove();
   }
   termOut.scrollTop = termOut.scrollHeight;
 }
@@ -292,9 +418,9 @@ async function bootTerminal() {
   await typeLine("saltrick@sodium:~$ whoami", "is-cmd");
   printLine("Saltrick Pajon");
   printLine("Software engineer", "is-dim");
-  await wait(180);
+  await wait(160);
   await typeLine("saltrick@sodium:~$ open work", "is-cmd");
-  printLine("Project slots are placeholders. Type help.", "is-dim");
+  printLine("Slots are unfilled placeholders. Type help.", "is-dim");
   termMode.textContent = "READY";
   stTerm.textContent = "terminal ready";
 }
@@ -346,7 +472,7 @@ async function execute(raw) {
       return;
     }
     setSlot(index);
-    printLine(`Project slot ${SLOTS[index].id} is a placeholder.`);
+    printLine(`Slot ${SLOTS[index].id} is an unfilled placeholder.`);
     return;
   }
   if (name === "theme") {
@@ -435,7 +561,7 @@ cmdline.addEventListener("submit", (event) => {
   closeCmdline();
   if (!value) return;
   if (value === "theme") cycleTheme();
-  else execute(value.startsWith("theme ") || COMMANDS.includes(value.split(/\s+/)[0]) ? value : value);
+  else execute(value);
 });
 
 enterBtn.addEventListener("click", () => openShell(true));
@@ -447,6 +573,50 @@ wheelTrack.addEventListener("click", (event) => {
   setSlot(Number(card.dataset.slot));
   if (state.phase === "intro") openShell(true);
 });
+
+wheel.addEventListener("pointerdown", (event) => {
+  wheelMotion.dragging = true;
+  wheelMotion.lastY = event.clientY;
+  wheelMotion.lastX = event.clientX;
+  wheel.setPointerCapture(event.pointerId);
+});
+
+wheel.addEventListener("pointermove", (event) => {
+  if (!wheelMotion.dragging) return;
+  const mobile = window.innerWidth < 900;
+  const delta = mobile ? event.clientX - wheelMotion.lastX : event.clientY - wheelMotion.lastY;
+  wheelMotion.current -= delta / (mobile ? 90 : 78);
+  wheelMotion.lastX = event.clientX;
+  wheelMotion.lastY = event.clientY;
+  placeWheel();
+});
+
+function endDrag() {
+  if (!wheelMotion.dragging) return;
+  wheelMotion.dragging = false;
+  const snapped = Math.round(wheelMotion.current);
+  const slot = ((snapped % SLOTS.length) + SLOTS.length) % SLOTS.length;
+  const delta = snapped - wheelMotion.target;
+  state.slot = slot;
+  wheelMotion.target = snapped;
+  if (reducedMotion) wheelMotion.current = snapped;
+  if (state.phase === "shell") state.buffer = "work";
+  render();
+  void delta;
+}
+
+wheel.addEventListener("pointerup", endDrag);
+wheel.addEventListener("pointercancel", endDrag);
+
+wheel.addEventListener(
+  "wheel",
+  (event) => {
+    event.preventDefault();
+    if (event.deltaY > 8) setSlot(state.slot + 1);
+    if (event.deltaY < -8) setSlot(state.slot - 1);
+  },
+  { passive: false }
+);
 
 document.querySelectorAll(".window").forEach((win) => {
   win.addEventListener("pointerdown", () => focusLayer(win.dataset.layer));
@@ -484,9 +654,7 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
     setSlot(state.slot - 1);
   }
-  if (event.key >= "1" && event.key <= "4") {
-    setBuffer(BUFFERS[Number(event.key) - 1]);
-  }
+  if (event.key >= "1" && event.key <= "4") setBuffer(BUFFERS[Number(event.key) - 1]);
 });
 
 window.addEventListener("pointermove", (event) => {
@@ -495,11 +663,11 @@ window.addEventListener("pointermove", (event) => {
   document.body.style.setProperty("--gx", `${event.clientX}px`);
   document.body.style.setProperty("--gy", `${event.clientY}px`);
   if (reducedMotion) return;
-  document.body.style.setProperty("--wall-x", `${(x - 0.5) * -16}px`);
-  document.body.style.setProperty("--wall-y", `${(y - 0.5) * -10}px`);
+  document.body.style.setProperty("--wall-x", `${(x - 0.5) * -22}px`);
+  document.body.style.setProperty("--wall-y", `${(y - 0.5) * -14}px`);
 });
 
-window.addEventListener("resize", renderWheel);
+window.addEventListener("resize", placeWheel);
 
 window.setInterval(() => {
   const elapsed = Math.floor((Date.now() - state.started) / 1000);
@@ -512,12 +680,19 @@ if (!reducedMotion) {
   window.setInterval(() => {
     if (document.activeElement === termIn || document.activeElement === cmdIn) return;
     const lines = bufferLines();
-    state.cursor = (state.cursor + 1) % lines.length;
+    const line = lines[state.cursor] || "";
+    if (state.column < line.length) state.column += 1;
+    else {
+      state.cursor = (state.cursor + 1) % lines.length;
+      state.column = 0;
+    }
     renderEditor();
-  }, 1400);
+  }, 70);
+  requestAnimationFrame(tickWheel);
 }
 
 printLine("SODIUM shell. Layers share one page.", "is-dim");
 printLine("Press enter, or type help.", "is-dim");
 render();
 focusLayer("editor");
+if (reducedMotion) placeWheel();
