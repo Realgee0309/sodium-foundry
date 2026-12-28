@@ -1,9 +1,29 @@
 import "./styles.css";
 import { mountWall } from "./wall.js";
+import { paint, escapeHtml } from "./paint.js";
+import { mountRig } from "./rig.js";
+import { createSchematic } from "./schematic.js";
+import { createFx, createWheelFx, drawSpark, traceCad } from "./fx.js";
 
-const THEMES = ["ink", "phosphor", "vellum"];
+const THEMES = [
+  { id: "ink", swatches: ["#07090c", "#0c1016", "#8fd0c8", "#9bb7ff", "#c6e2a8"] },
+  { id: "phosphor", swatches: ["#050805", "#081008", "#9dff8a", "#b7f0b0", "#e7ffb0"] },
+  { id: "amber", swatches: ["#100c07", "#18120b", "#e2b15a", "#f0c27a", "#e7d7a0"] },
+  { id: "blueprint", swatches: ["#071018", "#0b1722", "#7eb6ff", "#9ec4ff", "#b7e0d2"] },
+  { id: "vellum", swatches: ["#efe8dc", "#f7f1e6", "#0f6e68", "#1d4f91", "#2f6b32"] },
+];
+const THEME_IDS = THEMES.map((theme) => theme.id);
 const BUFFERS = ["about", "work", "stack", "contact"];
-const COMMANDS = ["help", "whoami", "about", "work", "stack", "contact", "open", "theme", "layers", "history", "clear"];
+const COMMANDS = ["help", "whoami", "ls", "about", "work", "stack", "contact", "open", "theme", "xray", "layers", "history", "clear"];
+const LAYERS = [
+  ["z0", "wall"],
+  ["z1", "wheel"],
+  ["z2", "drawing"],
+  ["z2", "editor"],
+  ["z3", "terminal"],
+  ["z4", "matrix"],
+  ["z5", "status"],
+];
 
 const SLOTS = [
   { id: "01", mark: "grid" },
@@ -33,12 +53,12 @@ const editorMode = document.getElementById("editor-mode");
 const wheel = document.getElementById("wheel");
 const wheelTrack = document.getElementById("wheel-track");
 const wheelReadout = document.getElementById("wheel-readout");
-const paneTitle = document.getElementById("pane-title");
-const paneKicker = document.getElementById("pane-kicker");
-const paneHeading = document.getElementById("pane-heading");
-const paneCopy = document.getElementById("pane-copy");
+const wheelTicks = document.getElementById("wheel-ticks");
+const schematicPanel = document.getElementById("schematic-panel");
+const schematicTitle = document.getElementById("schematic-title");
+const plotCaption = document.getElementById("plot-caption");
+const telemetry = document.getElementById("telemetry");
 const paneFields = document.getElementById("pane-fields");
-const diagram = document.getElementById("diagram");
 const termOut = document.getElementById("term-out");
 const termForm = document.getElementById("term-form");
 const termIn = document.getElementById("term-in");
@@ -46,50 +66,65 @@ const termMode = document.getElementById("term-mode");
 const enterBtn = document.getElementById("enter-btn");
 const enterHint = document.getElementById("enter-hint");
 const themeBtn = document.getElementById("theme-btn");
+const themeBtnDock = document.getElementById("theme-btn-dock");
+const xrayBtn = document.getElementById("xray-btn");
+const themePicker = document.getElementById("theme-picker");
+const themeList = document.getElementById("theme-list");
 const cmdline = document.getElementById("cmdline");
 const cmdIn = document.getElementById("cmd-in");
 const sideBody = document.getElementById("side-body");
+const xray = document.getElementById("xray");
+const xrayLayers = document.getElementById("xray-layers");
+const xrayReadout = document.getElementById("xray-readout");
+const guides = document.getElementById("guides");
+const cad = document.getElementById("cad");
+const reticle = document.getElementById("reticle");
 const stMode = document.getElementById("st-mode");
+const stHud = document.getElementById("st-hud");
 const stTheme = document.getElementById("st-theme");
 const stBuffer = document.getElementById("st-buffer");
 const stSlot = document.getElementById("st-slot");
 const stTerm = document.getElementById("st-term");
 const stClock = document.getElementById("st-clock");
+const spark = document.getElementById("spark");
 
 const state = {
   phase: "intro",
   buffer: "intro",
   slot: 0,
   theme: "ink",
+  mode: "insert",
+  hud: "still",
   cursor: 0,
   column: 0,
+  typed: 0,
   history: [],
   historyIndex: 0,
   started: Date.now(),
+  xray: false,
+  pointer: { x: 0.5, y: 0.5 },
+  lastPointer: 0,
+  frames: 0,
+  fps: 0,
+  frameMs: 0,
+  lastFrame: performance.now(),
+  spark: Array.from({ length: 48 }, () => 0.15),
+  activity: 0.15,
 };
 
-const wheelMotion = { current: 0, target: 0, dragging: false, lastY: 0, lastX: 0 };
+const wheelMotion = { current: 0, target: 0, velocity: 0, dragging: false, lastY: 0, lastX: 0 };
 
 mountWall(wall, wallDepth);
-document.body.classList.add("is-booting");
-window.setTimeout(() => document.body.classList.remove("is-booting"), reducedMotion ? 0 : 900);
+const rig = mountRig(document.getElementById("rig-svg"));
+const schematic = createSchematic(document.getElementById("schematic"), document.getElementById("wave"), { reduced: reducedMotion });
+const fx = createFx(document.getElementById("fx"), reducedMotion);
+const wheelFx = createWheelFx(document.getElementById("wheel-fx"), reducedMotion);
 
-function escapeHtml(value) {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
-function paint(line) {
-  if (!line) return "&nbsp;";
-  if (line.trimStart().startsWith("//")) return `<span class="c">${escapeHtml(line)}</span>`;
-  const parts = [];
-  const tokenized = escapeHtml(line).replace(/("[^"]*")/g, (match) => {
-    parts.push(`<span class="s">${match}</span>`);
-    return `\u0000${parts.length - 1}\u0000`;
-  });
-  return tokenized
-    .replace(/\b(const|function|return|if|export)\b/g, '<span class="k">$1</span>')
-    .replace(/\u0000(\d+)\u0000/g, (_, index) => parts[Number(index)]);
-}
+wheelTicks.innerHTML = Array.from({ length: 11 }, (_, i) => {
+  const y = 28 + i * 48;
+  const x = 36 + Math.sin((i / 10) * Math.PI) * 150;
+  return `<line x1="${x}" y1="${y}" x2="${x + 10}" y2="${y}" />`;
+}).join("");
 
 function markShapes(kind) {
   const common = 'fill="none" stroke="currentColor" stroke-width="1.2"';
@@ -112,7 +147,7 @@ function markSvg(kind) {
   return `<svg viewBox="0 0 120 62" aria-hidden="true">${markShapes(kind)}</svg>`;
 }
 
-function bufferLines() {
+function fullBuffer() {
   const slot = SLOTS[state.slot];
   if (state.buffer === "intro") {
     return [
@@ -121,10 +156,11 @@ function bufferLines() {
       "",
       'const owner = "Saltrick Pajon"',
       'const role = "software engineer"',
-      'const layers = ["wall", "wheel", "editor", "pane", "terminal"]',
+      'const layers = ["wall", "wheel", "drawing", "editor", "terminal"]',
       "",
       "function openShell() {",
       "  wheel.align()",
+      "  drawing.grow()",
       "  terminal.ready()",
       "  return compose(layers)",
       "}",
@@ -133,7 +169,7 @@ function bufferLines() {
       "// until the real entries are added.",
       "",
       "enter  opens the shell",
-      ":theme switches ink, phosphor, vellum",
+      ":theme opens the colorscheme picker",
     ];
   }
   if (state.buffer === "about") {
@@ -179,39 +215,44 @@ function bufferLines() {
   ];
 }
 
+function visibleLines() {
+  const lines = fullBuffer();
+  if (reducedMotion) return lines;
+  const flat = lines.join("\n");
+  if (state.typed >= flat.length) return lines;
+  const shown = flat.slice(0, state.typed);
+  const parts = shown.split("\n");
+  while (parts.length < 1) parts.push("");
+  return parts;
+}
+
 function renderEditor() {
-  const lines = bufferLines();
-  state.cursor = Math.min(state.cursor, Math.max(0, lines.length - 1));
-  const current = lines[state.cursor] || "";
-  state.column = Math.min(state.column, current.length);
+  const lines = visibleLines();
+  const full = fullBuffer();
+  if (!reducedMotion && state.typed < full.join("\n").length) {
+    state.cursor = Math.max(0, lines.length - 1);
+    state.column = (lines[state.cursor] || "").length;
+  } else {
+    state.cursor = Math.min(state.cursor, Math.max(0, lines.length - 1));
+    const current = lines[state.cursor] || "";
+    state.column = Math.min(state.column, current.length);
+  }
   editorBody.innerHTML = lines
     .map((line, i) => {
       let body = paint(line);
       if (i === state.cursor) {
-        const left = escapeHtml(line.slice(0, state.column));
-        const right = escapeHtml(line.slice(state.column));
-        body = `${paint(line.slice(0, state.column))}<span class="caret" aria-hidden="true"></span>${right ? escapeHtml(line.slice(state.column)) : ""}`;
+        body = `${paint(line.slice(0, state.column))}<span class="caret" aria-hidden="true"></span>${line.slice(state.column) ? escapeHtml(line.slice(state.column)) : ""}`;
         if (!line) body = '<span class="caret" aria-hidden="true"></span>';
-        void left;
       }
       return `<div class="ed-line${i === state.cursor ? " is-cursor" : ""}"><span class="ln">${String(i + 1).padStart(2, "0")}</span><code>${body}</code></div>`;
     })
     .join("");
-  const file = state.buffer === "intro" ? "shell.sodium" : `${state.buffer}.sodium`;
+  const file = state.buffer === "intro" ? "shell.sodium" : state.buffer === "work" ? `work/${SLOTS[state.slot].id}.sodium` : `${state.buffer}.sodium`;
   editorFile.textContent = file;
   editorPath.textContent = `~/sodium/${file}`;
   editorPos.textContent = `${state.cursor + 1}:${state.column + 1}`;
-  editorMode.textContent = state.phase === "intro" ? "VIEW" : "READ";
-}
-
-function renderDiagram() {
-  const slot = SLOTS[state.slot];
-  diagram.innerHTML = `<svg viewBox="0 0 320 118" role="img" aria-label="Placeholder diagram for slot ${slot.id}">
-    <rect x="6" y="6" width="308" height="106" fill="none" stroke="currentColor" stroke-opacity="0.35"/>
-    <text x="16" y="22" fill="currentColor" font-size="10">slot ${slot.id} · unfilled</text>
-    <g transform="translate(100 28)">${markShapes(slot.mark)}</g>
-    <text x="16" y="102" fill="currentColor" font-size="10">drawing placeholder</text>
-  </svg>`;
+  editorMode.textContent = state.mode.toUpperCase();
+  void full;
 }
 
 function wrappedOffset(index, center) {
@@ -225,6 +266,7 @@ function wrappedOffset(index, center) {
 function placeWheel() {
   const mobile = window.innerWidth < 900;
   const rect = wheelTrack.getBoundingClientRect();
+  if (!rect.width) return;
   if (wheelTrack.childElementCount !== SLOTS.length) {
     wheelTrack.innerHTML = SLOTS.map(
       (slot, index) =>
@@ -236,53 +278,128 @@ function placeWheel() {
     const active = Math.abs(offset) < 0.5;
     card.classList.toggle("is-active", active);
     card.style.zIndex = String(20 - Math.round(Math.abs(offset) * 4));
-    card.style.opacity = String(Math.max(0.18, 1 - Math.abs(offset) * 0.22));
+    card.style.opacity = String(Math.max(0.16, 1 - Math.abs(offset) * 0.2));
     if (mobile) {
-      const x = rect.width / 2 + offset * 108;
-      const y = rect.height / 2 + Math.abs(offset) * 8;
-      const rot = offset * 8;
-      card.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${rot}deg) scale(${active ? 1 : 0.88})`;
+      const spread = Math.min(112, rect.width * 0.31);
+      const x = rect.width / 2 + offset * spread;
+      const y = rect.height * 0.6 - Math.cos(offset * 0.72) * 12;
+      const rot = offset * 5;
+      const scale = active ? 1 : 0.86;
+      card.style.visibility = Math.abs(offset) > 1.35 ? "hidden" : "visible";
+      card.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${rot}deg) scale(${scale})`;
       return;
     }
-    const radius = Math.min(210, rect.height * 0.4);
-    const angle = offset * 0.36;
-    const cx = 8;
+    const radius = Math.min(rect.height * 0.46, 250);
+    const angle = offset * 0.86;
     const cy = rect.height * 0.5;
-    const x = cx + Math.cos(angle) * radius;
+    const x = rect.width * 0.68 + (Math.cos(angle) - 1) * radius * 0.5;
     const y = cy + Math.sin(angle) * radius;
-    const rot = offset * 7;
-    const scale = active ? 1 : 0.88;
-    card.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${rot}deg) scale(${scale})`;
+    const rotZ = angle * 18;
+    const rotY = offset * -14;
+    const scale = active ? 1 : Math.max(0.72, 0.9 - Math.abs(offset) * 0.06);
+    card.style.visibility = Math.abs(offset) > 1.55 ? "hidden" : "visible";
+    card.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) perspective(800px) rotateY(${rotY}deg) rotateZ(${rotZ}deg) scale(${scale})`;
   });
+  drawWheelRail(rect, mobile);
+  drawGuides();
 }
 
-function tickWheel() {
-  if (!reducedMotion && !wheelMotion.dragging) {
-    wheelMotion.current += (wheelMotion.target - wheelMotion.current) * 0.16;
-    if (Math.abs(wheelMotion.target - wheelMotion.current) < 0.001) wheelMotion.current = wheelMotion.target;
-  } else if (reducedMotion) {
-    wheelMotion.current = wheelMotion.target;
+function drawWheelRail(rect, mobile) {
+  const rail = document.querySelector(".wheel-rail");
+  const arc = document.getElementById("wheel-arc");
+  const soft = rail.querySelector(".wheel-arc-soft");
+  if (!rail || !arc || !soft) return;
+  rail.setAttribute("viewBox", `0 0 ${rect.width} ${rect.height}`);
+  if (mobile) {
+    const samples = [];
+    const softSamples = [];
+    for (let i = 0; i <= 20; i += 1) {
+      const t = i / 20;
+      const x = 8 + t * (rect.width - 16);
+      const y = rect.height * 0.18 + Math.sin(t * Math.PI) * 16;
+      samples.push(`${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`);
+      softSamples.push(`${i === 0 ? "M" : "L"}${x.toFixed(1)} ${(y + 10).toFixed(1)}`);
+    }
+    arc.setAttribute("d", samples.join(" "));
+    soft.setAttribute("d", softSamples.join(" "));
+    wheelTicks.innerHTML = Array.from({ length: 7 }, (_, i) => {
+      const t = (i + 0.5) / 7;
+      const x = 8 + t * (rect.width - 16);
+      const y = rect.height * 0.18 + Math.sin(t * Math.PI) * 16;
+      return `<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${x.toFixed(1)}" y2="${(y + 7).toFixed(1)}" />`;
+    }).join("");
+    return;
   }
-  placeWheel();
-  if (!reducedMotion) requestAnimationFrame(tickWheel);
+  const radius = Math.min(rect.height * 0.46, 250);
+  const cy = rect.height * 0.5;
+  const point = (angle, inset) => {
+    const x = rect.width * 0.68 + (Math.cos(angle) - 1) * radius * 0.5 - inset;
+    const y = cy + Math.sin(angle) * radius;
+    return `${x.toFixed(1)} ${y.toFixed(1)}`;
+  };
+  const samples = [];
+  const softSamples = [];
+  for (let i = 0; i <= 24; i += 1) {
+    const angle = -1.45 + (i / 24) * 2.9;
+    samples.push(`${i === 0 ? "M" : "L"}${point(angle, 58)}`);
+    softSamples.push(`${i === 0 ? "M" : "L"}${point(angle, 42)}`);
+  }
+  arc.setAttribute("d", samples.join(" "));
+  soft.setAttribute("d", softSamples.join(" "));
+  wheelTicks.innerHTML = Array.from({ length: 9 }, (_, i) => {
+    const angle = -1.25 + (i / 8) * 2.5;
+    const x = rect.width * 0.68 + (Math.cos(angle) - 1) * radius * 0.5 - 58;
+    const y = cy + Math.sin(angle) * radius;
+    return `<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${(x + 9).toFixed(1)}" y2="${y.toFixed(1)}" />`;
+  }).join("");
 }
 
-function renderPane() {
+function drawGuides() {
+  if (state.phase !== "shell" && state.phase !== "draw") {
+    guides.innerHTML = "";
+    return;
+  }
+  const card = wheelTrack.querySelector(".is-active");
+  const panel = schematicPanel.getBoundingClientRect();
+  if (!card || !panel.width) {
+    guides.innerHTML = "";
+    return;
+  }
+  const box = card.getBoundingClientRect();
+  const x1 = box.right;
+  const y1 = box.top + box.height / 2;
+  const x2 = panel.left;
+  const y2 = panel.top + 28;
+  const y3 = panel.top + panel.height - 18;
+  guides.setAttribute("viewBox", `0 0 ${window.innerWidth} ${window.innerHeight}`);
+  guides.innerHTML = `<path d="M${x1} ${y1} C ${x1 + 36} ${y1}, ${x2 - 28} ${y2}, ${x2} ${y2}" /><path d="M${x1} ${y1} C ${x1 + 48} ${y1}, ${x2 - 20} ${y3}, ${x2} ${y3}" />`;
+}
+
+function renderPane(drawInfo) {
   const slot = SLOTS[state.slot];
-  paneTitle.textContent = `slot · ${slot.id}`;
-  paneKicker.textContent = "Project slot";
-  paneHeading.textContent = `Slot ${slot.id}`;
-  paneCopy.textContent = "Placeholder slot. Name, role, and outcome are not filled in.";
+  schematicTitle.textContent = `drawing · slot ${slot.id}`;
   paneFields.innerHTML = [
     ["name", "—"],
     ["role", "—"],
     ["outcome", "—"],
     ["links", "—"],
-    ["counts", "—"],
   ]
     .map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`)
     .join("");
-  renderDiagram();
+  const info = drawInfo || { label: "carrier frame", grow: 1, edges: 0, nodes: 0, spin: 0 };
+  plotCaption.textContent = `${info.label} · slot ${slot.id} · unfilled`;
+  telemetry.innerHTML = [
+    ["frame", `${state.frameMs.toFixed(1)} ms`],
+    ["rate", `${state.fps} /s`],
+    ["pointer", `${Math.round(state.pointer.x * 100)} ${Math.round(state.pointer.y * 100)}`],
+    ["wheel", `${(wheelMotion.current * 0.4 * 57.3).toFixed(1)} deg`],
+    ["grow", `${Math.round(info.grow * 100)}%`],
+    ["edges", String(info.edges)],
+    ["nodes", String(info.nodes)],
+    ["slot", `${slot.id} unfilled`],
+  ]
+    .map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`)
+    .join("");
   stSlot.textContent = `slot ${slot.id} · unfilled`;
   wheelReadout.textContent = `slot ${slot.id} · unfilled`;
 }
@@ -306,50 +423,109 @@ function renderSide() {
   `;
 }
 
+function setHud(name) {
+  state.hud = name;
+  document.body.dataset.hud = name;
+  stHud.textContent = name;
+}
+
 function syncStatus() {
   document.body.dataset.phase = state.phase;
-  document.body.dataset.buffer = state.buffer;
-  stMode.textContent = state.phase === "intro" ? "VIEW" : "READ";
+  document.body.dataset.mode = state.mode;
+  stMode.textContent = state.mode.toUpperCase();
   stTheme.textContent = `theme ${state.theme}`;
   stBuffer.textContent = `buffer ${state.buffer}`;
   themeBtn.textContent = `:theme ${state.theme}`;
-  enterHint.textContent = state.phase === "intro" ? "// one shell. layered." : "// wheel, editor, terminal";
+  enterHint.textContent = state.phase === "intro" ? "// one shell. layered." : "// wheel, drawing, terminal";
+  xrayBtn.setAttribute("aria-pressed", state.xray ? "true" : "false");
 }
 
-function render() {
+function render(drawInfo) {
   renderEditor();
   placeWheel();
-  renderPane();
+  renderPane(drawInfo);
   renderSide();
   syncStatus();
 }
 
+function renderThemeList() {
+  themeList.innerHTML = THEMES.map(
+    (theme) => `<button class="theme-option${theme.id === state.theme ? " is-active" : ""}" type="button" data-theme="${theme.id}">
+      <span>${theme.id}</span>
+      <span class="swatches">${theme.swatches.map((color) => `<i style="background:${color}"></i>`).join("")}</span>
+    </button>`
+  ).join("");
+}
+
+function openThemePicker() {
+  renderThemeList();
+  themePicker.hidden = false;
+  setMode("command");
+}
+
+function closeThemePicker() {
+  themePicker.hidden = true;
+  if (state.mode === "command") setMode(state.phase === "intro" ? "insert" : "normal");
+}
+
 function setTheme(name) {
-  if (!THEMES.includes(name)) return false;
+  if (!THEME_IDS.includes(name)) return false;
   state.theme = name;
   document.body.dataset.theme = name;
   document.body.classList.remove("is-theming");
   void document.body.offsetWidth;
   document.body.classList.add("is-theming");
+  renderThemeList();
   syncStatus();
   return true;
 }
 
-function cycleTheme() {
-  setTheme(THEMES[(THEMES.indexOf(state.theme) + 1) % THEMES.length]);
+function setMode(mode) {
+  state.mode = mode;
+  syncStatus();
+  editorMode.textContent = mode.toUpperCase();
 }
 
-function setSlot(index) {
-  const next = (index + SLOTS.length) % SLOTS.length;
+function pulseKey(char) {
+  rig.press(char);
+  document.body.classList.remove("is-keyed");
+  void document.body.offsetWidth;
+  document.body.classList.add("is-keyed");
+  state.activity = Math.min(1, state.activity + 0.18);
+  state.lastKey = performance.now();
+  schematic.bump(0.2);
+  setHud("keying");
+}
+
+function setSlot(index, announce) {
+  const next = ((index % SLOTS.length) + SLOTS.length) % SLOTS.length;
   let delta = next - state.slot;
   if (delta > SLOTS.length / 2) delta -= SLOTS.length;
   if (delta < -SLOTS.length / 2) delta += SLOTS.length;
   state.slot = next;
   wheelMotion.target += delta;
+  schematic.setSlot(next);
   if (state.phase === "shell") state.buffer = "work";
   state.cursor = 0;
   state.column = 0;
+  state.typed = reducedMotion ? fullBuffer().join("\n").length : 0;
+  setHud("spinning");
   render();
+  if (announce && state.phase === "shell") {
+    retypeSlot();
+  }
+}
+
+function retypeSlot() {
+  const slot = SLOTS[state.slot];
+  return enqueueTerm(async () => {
+    termMode.textContent = "RUN";
+    stTerm.textContent = "terminal typing";
+    await typeLine(`saltrick@sodium:~$ open ${slot.id}`, "is-cmd");
+    printLine(`slot ${slot.id} · unfilled placeholder`, "is-dim");
+    termMode.textContent = "READY";
+    stTerm.textContent = "terminal ready";
+  });
 }
 
 function setBuffer(name) {
@@ -357,7 +533,8 @@ function setBuffer(name) {
     state.buffer = name;
     state.cursor = 0;
     state.column = 0;
-    if (name !== "intro") openShell(false);
+    state.typed = reducedMotion ? fullBuffer().join("\n").length : 0;
+    if (name !== "intro" && state.phase === "intro") openShell();
     editorBody.classList.remove("is-switching");
     void editorBody.offsetWidth;
     editorBody.classList.add("is-switching");
@@ -365,12 +542,33 @@ function setBuffer(name) {
   }
 }
 
-function openShell(print = true) {
-  state.phase = "shell";
-  if (state.buffer === "intro") state.buffer = "work";
+function revealShell() {
+  state.phase = "draw";
+  state.buffer = "work";
+  state.typed = reducedMotion ? fullBuffer().join("\n").length : 0;
+  setMode("normal");
+  setHud("plotting");
   render();
-  focusLayer("terminal");
-  if (print) bootTerminal();
+  requestAnimationFrame(() => {
+    traceCad(cad, [wheel, schematicPanel, document.getElementById("editor"), document.getElementById("terminal"), document.getElementById("side")].filter((node) => node && node.offsetParent));
+    window.setTimeout(() => {
+      cad.innerHTML = "";
+      state.phase = "shell";
+      render();
+      bootTerminal();
+      setHud("still");
+    }, reducedMotion ? 0 : 980);
+  });
+}
+
+function openShell() {
+  if (state.phase !== "intro") return;
+  closeThemePicker();
+  state.phase = "burst";
+  setHud("opening");
+  syncStatus();
+  const box = document.getElementById("editor").getBoundingClientRect();
+  fx.burst({ x: box.left, y: box.top, w: box.width, h: box.height }, revealShell);
 }
 
 function focusLayer(name) {
@@ -401,8 +599,9 @@ async function typeLine(text, kind = "") {
     for (const ch of text) {
       line.textContent += ch;
       line.append(caret);
+      pulseKey(ch);
       termOut.scrollTop = termOut.scrollHeight;
-      await wait(14);
+      await wait(16);
     }
     caret.remove();
   }
@@ -410,42 +609,70 @@ async function typeLine(text, kind = "") {
 }
 
 let booted = false;
+let termChain = Promise.resolve();
+
+function enqueueTerm(task) {
+  termChain = termChain.then(task).catch(() => {});
+  return termChain;
+}
+
 async function bootTerminal() {
   if (booted) return;
   booted = true;
-  termMode.textContent = "RUN";
-  stTerm.textContent = "terminal typing";
-  await typeLine("saltrick@sodium:~$ whoami", "is-cmd");
-  printLine("Saltrick Pajon");
-  printLine("Software engineer", "is-dim");
-  await wait(160);
-  await typeLine("saltrick@sodium:~$ open work", "is-cmd");
-  printLine("Slots are unfilled placeholders. Type help.", "is-dim");
-  termMode.textContent = "READY";
-  stTerm.textContent = "terminal ready";
+  return enqueueTerm(async () => {
+    termMode.textContent = "RUN";
+    stTerm.textContent = "terminal typing";
+    await typeLine("saltrick@sodium:~$ whoami", "is-cmd");
+    printLine("Saltrick Pajon");
+    printLine("Software engineer", "is-dim");
+    await wait(120);
+    await typeLine("saltrick@sodium:~$ ls", "is-cmd");
+    SLOTS.forEach((slot) => printLine(`${slot.id}  unfilled`, "is-dim"));
+    await wait(120);
+    await typeLine("saltrick@sodium:~$ open work", "is-cmd");
+    printLine("Slots are unfilled placeholders. Type help.", "is-dim");
+    termMode.textContent = "READY";
+    stTerm.textContent = "terminal ready";
+    setHud("still");
+  });
 }
 
 function helpLines() {
   return [
     "help              list these commands",
     "whoami            name the owner of this shell",
+    "ls                list unfilled slots",
     "about             open the about buffer",
     "work              open selected work",
     "stack             open the stack buffer",
     "contact           open contact",
     "open <slot>       select a project slot",
-    "theme <name>      ink, phosphor, or vellum",
+    "theme <name>      ink, phosphor, amber, blueprint, vellum",
+    "xray              toggle the layer inspector",
     "layers            list the page layers",
     "history           show recent commands",
     "clear             wipe the terminal",
   ];
 }
 
-async function execute(raw) {
+function toggleXray(force) {
+  state.xray = typeof force === "boolean" ? force : !state.xray;
+  document.body.classList.toggle("is-xray", state.xray);
+  xray.hidden = !state.xray;
+  xrayLayers.innerHTML = LAYERS.map(([z, name]) => `<li>${z} · ${name}</li>`).join("");
+  setHud(state.xray ? "xray" : "still");
+  syncStatus();
+}
+
+function execute(raw) {
   const input = raw.trim();
-  if (!input) return;
+  if (!input) return Promise.resolve();
   state.history.push(input);
   state.historyIndex = state.history.length;
+  return enqueueTerm(() => runCommand(input));
+}
+
+async function runCommand(input) {
   printLine(`saltrick@sodium:~$ ${input}`, "is-cmd");
   const [cmd, ...rest] = input.split(/\s+/);
   const arg = rest.join(" ");
@@ -460,35 +687,46 @@ async function execute(raw) {
     printLine("Software engineer. Portfolio entries are placeholders until they are added.", "is-dim");
     return;
   }
+  if (name === "ls") {
+    SLOTS.forEach((slot) => printLine(`${slot.id}  unfilled  placeholder`));
+    return;
+  }
   if (name === "about" || name === "work" || name === "stack" || name === "contact") {
     setBuffer(name);
     printLine(`Opening ${name}.`);
     return;
   }
   if (name === "open") {
-    const index = Number(arg) - 1;
-    if (!Number.isInteger(index) || index < 0 || index >= SLOTS.length) {
+    const token = arg.replace(/^slot\s+/, "");
+    const index = token === "work" ? state.slot : Number(token) - 1;
+    if (token !== "work" && (!Number.isInteger(index) || index < 0 || index >= SLOTS.length)) {
       printLine("Name a slot from 1 to 5.", "is-dim");
       return;
     }
-    setSlot(index);
-    printLine(`Slot ${SLOTS[index].id} is an unfilled placeholder.`);
+    setSlot(index, false);
+    printLine(`Slot ${SLOTS[state.slot].id} is an unfilled placeholder.`);
     return;
   }
   if (name === "theme") {
     if (!arg) {
-      printLine(`Current theme ${state.theme}. Try ink, phosphor, or vellum.`);
+      openThemePicker();
+      printLine("Colorscheme picker open.");
       return;
     }
     if (!setTheme(arg.toLowerCase())) {
-      printLine("Themes are ink, phosphor, and vellum.", "is-dim");
+      printLine("Themes are ink, phosphor, amber, blueprint, and vellum.", "is-dim");
       return;
     }
     printLine(`Theme ${state.theme}.`);
     return;
   }
+  if (name === "xray") {
+    toggleXray();
+    printLine(state.xray ? "Layer inspector on." : "Layer inspector off.");
+    return;
+  }
   if (name === "layers") {
-    printLine("wall, wheel, editor, pane, terminal, status");
+    printLine(LAYERS.map(([z, layer]) => `${z} ${layer}`).join(" · "));
     return;
   }
   if (name === "history") {
@@ -510,8 +748,12 @@ function complete(input) {
     return input;
   }
   if (parts[0] === "theme") {
-    const hits = THEMES.filter((theme) => theme.startsWith((parts[1] || "").toLowerCase()));
+    const hits = THEME_IDS.filter((theme) => theme.startsWith((parts[1] || "").toLowerCase()));
     if (hits.length === 1) return `theme ${hits[0]}`;
+  }
+  if (parts[0] === "open") {
+    const hits = ["1", "2", "3", "4", "5", "work"].filter((slot) => slot.startsWith(parts[1] || ""));
+    if (hits.length === 1) return `open ${hits[0]}`;
   }
   return input;
 }
@@ -520,14 +762,12 @@ function openCmdline() {
   cmdline.hidden = false;
   cmdIn.value = "";
   cmdIn.focus();
-  stMode.textContent = "CMD";
-  editorMode.textContent = "CMD";
+  setMode("command");
 }
 
 function closeCmdline() {
   cmdline.hidden = true;
-  syncStatus();
-  editorMode.textContent = state.phase === "intro" ? "VIEW" : "READ";
+  setMode(state.phase === "intro" ? "insert" : "normal");
 }
 
 termForm.addEventListener("submit", (event) => {
@@ -538,6 +778,7 @@ termForm.addEventListener("submit", (event) => {
 });
 
 termIn.addEventListener("keydown", (event) => {
+  pulseKey(event.key.length === 1 ? event.key : event.key === "Backspace" ? "x" : " ");
   if (event.key === "Tab") {
     event.preventDefault();
     termIn.value = complete(termIn.value);
@@ -555,23 +796,51 @@ termIn.addEventListener("keydown", (event) => {
   }
 });
 
+termIn.addEventListener("focus", () => {
+  setMode("insert");
+  focusLayer("terminal");
+});
+
 cmdline.addEventListener("submit", (event) => {
   event.preventDefault();
   const value = cmdIn.value.trim();
   closeCmdline();
   if (!value) return;
-  if (value === "theme") cycleTheme();
-  else execute(value);
+  if (value === "theme" || value.startsWith("theme ")) {
+    const arg = value.slice(5).trim();
+    if (!arg) openThemePicker();
+    else execute(`theme ${arg}`);
+    return;
+  }
+  if (value === "xray") {
+    toggleXray();
+    return;
+  }
+  execute(value);
 });
 
-enterBtn.addEventListener("click", () => openShell(true));
-themeBtn.addEventListener("click", cycleTheme);
+enterBtn.addEventListener("click", () => openShell());
+themeBtn.addEventListener("click", () => {
+  if (themePicker.hidden) openThemePicker();
+  else closeThemePicker();
+});
+themeBtnDock.addEventListener("click", () => {
+  if (themePicker.hidden) openThemePicker();
+  else closeThemePicker();
+});
+xrayBtn.addEventListener("click", () => toggleXray());
+
+themeList.addEventListener("click", (event) => {
+  const option = event.target.closest("[data-theme]");
+  if (!option) return;
+  setTheme(option.dataset.theme);
+  closeThemePicker();
+});
 
 wheelTrack.addEventListener("click", (event) => {
   const card = event.target.closest("[data-slot]");
   if (!card) return;
-  setSlot(Number(card.dataset.slot));
-  if (state.phase === "intro") openShell(true);
+  setSlot(Number(card.dataset.slot), state.phase === "shell");
 });
 
 wheel.addEventListener("pointerdown", (event) => {
@@ -579,6 +848,7 @@ wheel.addEventListener("pointerdown", (event) => {
   wheelMotion.lastY = event.clientY;
   wheelMotion.lastX = event.clientX;
   wheel.setPointerCapture(event.pointerId);
+  setHud("spinning");
 });
 
 wheel.addEventListener("pointermove", (event) => {
@@ -596,13 +866,15 @@ function endDrag() {
   wheelMotion.dragging = false;
   const snapped = Math.round(wheelMotion.current);
   const slot = ((snapped % SLOTS.length) + SLOTS.length) % SLOTS.length;
-  const delta = snapped - wheelMotion.target;
   state.slot = slot;
   wheelMotion.target = snapped;
+  schematic.setSlot(slot);
   if (reducedMotion) wheelMotion.current = snapped;
-  if (state.phase === "shell") state.buffer = "work";
+  if (state.phase === "shell") {
+    state.buffer = "work";
+    retypeSlot();
+  }
   render();
-  void delta;
 }
 
 wheel.addEventListener("pointerup", endDrag);
@@ -612,8 +884,8 @@ wheel.addEventListener(
   "wheel",
   (event) => {
     event.preventDefault();
-    if (event.deltaY > 8) setSlot(state.slot + 1);
-    if (event.deltaY < -8) setSlot(state.slot - 1);
+    if (event.deltaY > 8) setSlot(state.slot + 1, state.phase === "shell");
+    if (event.deltaY < -8) setSlot(state.slot - 1, state.phase === "shell");
   },
   { passive: false }
 );
@@ -624,15 +896,23 @@ document.querySelectorAll(".window").forEach((win) => {
 
 window.addEventListener("keydown", (event) => {
   const typing = event.target === termIn || event.target === cmdIn;
+  if (event.key.length === 1 || event.key === "Backspace" || event.key === "Enter") {
+    pulseKey(event.key.length === 1 ? event.key : " ");
+  }
   if (event.key === "Escape") {
     closeCmdline();
+    closeThemePicker();
     termIn.blur();
     return;
   }
   if (typing) return;
   if (event.key === "Enter") {
     event.preventDefault();
-    openShell(true);
+    if (state.phase === "intro") openShell();
+    else {
+      termIn.focus();
+      focusLayer("terminal");
+    }
     return;
   }
   if (event.key === ":") {
@@ -646,13 +926,18 @@ window.addEventListener("keydown", (event) => {
     focusLayer("terminal");
     return;
   }
+  if (event.key === "x") {
+    toggleXray();
+    return;
+  }
+  if (state.phase === "intro") return;
   if (event.key === "j" || event.key === "ArrowDown") {
     event.preventDefault();
-    setSlot(state.slot + 1);
+    setSlot(state.slot + 1, true);
   }
   if (event.key === "k" || event.key === "ArrowUp") {
     event.preventDefault();
-    setSlot(state.slot - 1);
+    setSlot(state.slot - 1, true);
   }
   if (event.key >= "1" && event.key <= "4") setBuffer(BUFFERS[Number(event.key) - 1]);
 });
@@ -660,14 +945,28 @@ window.addEventListener("keydown", (event) => {
 window.addEventListener("pointermove", (event) => {
   const x = event.clientX / window.innerWidth;
   const y = event.clientY / window.innerHeight;
+  state.pointer.x = x;
+  state.pointer.y = y;
+  state.lastPointer = performance.now();
   document.body.style.setProperty("--gx", `${event.clientX}px`);
   document.body.style.setProperty("--gy", `${event.clientY}px`);
-  if (reducedMotion) return;
-  document.body.style.setProperty("--wall-x", `${(x - 0.5) * -22}px`);
-  document.body.style.setProperty("--wall-y", `${(y - 0.5) * -14}px`);
+  document.body.style.setProperty("--px", `${(x - 0.5) * 28}px`);
+  document.body.style.setProperty("--py", `${(y - 0.5) * 18}px`);
+  reticle.style.left = `${event.clientX}px`;
+  reticle.style.top = `${event.clientY}px`;
+  const plot = document.getElementById("schematic").getBoundingClientRect();
+  const localX = plot.width ? (event.clientX - plot.left) / plot.width : x;
+  const localY = plot.height ? (event.clientY - plot.top) / plot.height : y;
+  schematic.setPointer(localX, localY);
+  rig.point(event.clientX, event.clientY);
+  if (state.hud !== "keying" && state.hud !== "spinning" && state.hud !== "opening") setHud("tracking");
+  state.activity = Math.min(1, state.activity + 0.04);
 });
 
-window.addEventListener("resize", placeWheel);
+window.addEventListener("resize", () => {
+  placeWheel();
+  drawGuides();
+});
 
 window.setInterval(() => {
   const elapsed = Math.floor((Date.now() - state.started) / 1000);
@@ -676,23 +975,102 @@ window.setInterval(() => {
   stClock.textContent = `${mm}:${ss}`;
 }, 1000);
 
-if (!reducedMotion) {
-  window.setInterval(() => {
-    if (document.activeElement === termIn || document.activeElement === cmdIn) return;
-    const lines = bufferLines();
-    const line = lines[state.cursor] || "";
-    if (state.column < line.length) state.column += 1;
-    else {
-      state.cursor = (state.cursor + 1) % lines.length;
-      state.column = 0;
-    }
+let introClock = 0;
+function tickIntro(now) {
+  if (reducedMotion) return;
+  if (now - introClock < 16) return;
+  introClock = now;
+  const flat = fullBuffer().join("\n");
+  if (state.typed < flat.length) {
+    const ch = flat[state.typed];
+    state.typed += 1;
+    if (ch && ch !== "\n") pulseKey(ch);
+    setMode("insert");
     renderEditor();
-  }, 70);
-  requestAnimationFrame(tickWheel);
+    return;
+  }
+  if (state.phase !== "intro") {
+    if (state.mode === "insert") setMode("normal");
+    return;
+  }
+  if (state.introPause && now - state.introPause > 1400) {
+    state.introPause = 0;
+    const order = ["intro", "about", "work", "stack", "contact"];
+    const next = order[(order.indexOf(state.buffer) + 1) % order.length];
+    state.buffer = next;
+    state.typed = 0;
+    setMode("insert");
+    renderEditor();
+  } else if (!state.introPause) {
+    state.introPause = now;
+    setMode("normal");
+  }
+}
+
+function colors() {
+  const style = getComputedStyle(document.body);
+  return {
+    accent: style.getPropertyValue("--accent").trim(),
+    line: style.getPropertyValue("--line").trim(),
+  };
+}
+
+function loop(now) {
+  const dt = now - state.lastFrame;
+  state.lastFrame = now;
+  state.frameMs = dt;
+  state.frames += 1;
+  if (state.frames % 20 === 0) state.fps = Math.round(1000 / Math.max(dt, 1));
+
+  if (!reducedMotion && !wheelMotion.dragging) {
+    const spring = (wheelMotion.target - wheelMotion.current) * 0.14;
+    wheelMotion.velocity = (wheelMotion.velocity + spring) * 0.78;
+    wheelMotion.current += wheelMotion.velocity;
+    if (Math.abs(wheelMotion.target - wheelMotion.current) < 0.001 && Math.abs(wheelMotion.velocity) < 0.001) {
+      wheelMotion.current = wheelMotion.target;
+      wheelMotion.velocity = 0;
+    }
+  } else if (reducedMotion) {
+    wheelMotion.current = wheelMotion.target;
+  }
+
+  if (state.phase === "shell" || state.phase === "draw") {
+    placeWheel();
+    wheelFx.emit(Math.abs(wheelMotion.velocity));
+    wheelFx.draw(colors().accent);
+    const info = schematic.draw(now, colors());
+    if (state.frames % 8 === 0) renderPane(info);
+  }
+
+  tickIntro(now);
+
+  state.activity += (0.12 - state.activity) * 0.03;
+  state.spark.push(state.activity);
+  state.spark.shift();
+  drawSpark(spark, state.spark, colors().accent);
+
+  if (performance.now() - state.lastPointer > 1600 && state.hud === "tracking") setHud("still");
+  if (state.hud === "keying" && performance.now() - (state.lastKey || 0) > 520) {
+    setHud(performance.now() - state.lastPointer < 1600 ? "tracking" : "still");
+  }
+  if (state.xray) {
+    xrayReadout.textContent = [
+      `phase   ${state.phase}`,
+      `frame   ${state.frameMs.toFixed(1)} ms`,
+      `parallax ${Number.parseFloat(document.body.style.getPropertyValue("--px") || "0").toFixed(1)}px`,
+      `wheel   ${wheelMotion.current.toFixed(2)}`,
+      `slot    ${SLOTS[state.slot].id}`,
+      `theme   ${state.theme}`,
+    ].join("\n");
+  }
+
+  requestAnimationFrame(loop);
 }
 
 printLine("SODIUM shell. Layers share one page.", "is-dim");
 printLine("Press enter, or type help.", "is-dim");
+if (reducedMotion) state.typed = fullBuffer().join("\n").length;
 render();
 focusLayer("editor");
-if (reducedMotion) placeWheel();
+renderThemeList();
+requestAnimationFrame(loop);

@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#07090c" />
     <meta
       name="description"
-      content="Saltrick Pajon, software engineer. SODIUM is a layered portfolio shell. Project, stack, and contact entries are placeholders until they are added."
+      content="Saltrick Pajon, software engineer. SODIUM is a layered portfolio shell. Project, stack, and contact entries stay unfilled until they are added."
     />
     <title>Saltrick Pajon — SODIUM</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -17,15 +17,20 @@
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
-  <body data-theme="ink" data-phase="intro" data-buffer="intro">
+  <body data-theme="ink" data-phase="intro" data-mode="insert" data-hud="still">
     <a class="skip" href="#terminal">Skip to the terminal</a>
 
     <div class="wall" id="wall" aria-hidden="true"></div>
     <div class="wall-depth" id="wall-depth" aria-hidden="true"></div>
-    <div class="wall-glow" id="wall-glow" aria-hidden="true"></div>
+    <div class="wall-glow" aria-hidden="true"></div>
     <div class="scan" aria-hidden="true"></div>
-    <div class="beam" id="beam" aria-hidden="true"></div>
+    <div class="beam" aria-hidden="true"></div>
     <div class="theme-wash" id="theme-wash" aria-hidden="true"></div>
+    <div class="key-pulse" id="key-pulse" aria-hidden="true"></div>
+    <canvas class="fx" id="fx" aria-hidden="true"></canvas>
+    <svg class="cad" id="cad" aria-hidden="true"></svg>
+    <svg class="guides" id="guides" aria-hidden="true"></svg>
+    <div class="reticle" id="reticle" aria-hidden="true"></div>
 
     <header class="chrome">
       <a class="mark" href="#editor">
@@ -35,50 +40,57 @@
       </a>
       <p class="chrome-note">Saltrick Pajon · software engineer</p>
       <div class="chrome-end">
-        <span class="chrome-layers">6 layers</span>
-        <button class="chrome-btn" id="theme-btn" type="button">:theme</button>
+        <button class="chrome-btn" id="xray-btn" type="button" aria-pressed="false">x-ray</button>
+        <button class="chrome-btn" id="theme-btn" type="button" aria-haspopup="dialog">:theme</button>
       </div>
     </header>
 
     <main class="desk" id="desk">
-      <section class="wheel" id="wheel" aria-label="Project wheel">
-        <p class="wheel-label">~/work · wheel</p>
-        <svg class="wheel-rail" viewBox="0 0 220 520" aria-hidden="true">
-          <path id="wheel-arc" d="M28 18 C 168 90, 168 430, 28 502" fill="none" />
-          <path class="wheel-arc-soft" d="M48 36 C 150 104, 150 416, 48 484" fill="none" />
+      <section class="wheel" id="wheel" data-layer="wheel" aria-label="Project wheel">
+        <p class="wheel-label">~/work</p>
+        <canvas class="wheel-fx" id="wheel-fx" aria-hidden="true"></canvas>
+        <svg class="wheel-rail" viewBox="0 0 240 560" aria-hidden="true">
+          <path id="wheel-arc" d="M36 16 C 196 92, 196 468, 36 544" fill="none" />
+          <path class="wheel-arc-soft" d="M58 40 C 168 112, 168 448, 58 520" fill="none" />
+          <g id="wheel-ticks"></g>
         </svg>
         <div class="wheel-track" id="wheel-track"></div>
         <p class="wheel-readout" id="wheel-readout">slot 01 · unfilled</p>
+      </section>
+
+      <section class="window schematic" id="schematic-panel" data-layer="schematic" tabindex="-1">
+        <header class="win-bar">
+          <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span id="schematic-title">drawing · slot 01</span>
+          <span class="win-mode" id="schematic-mode">UNFILLED</span>
+        </header>
+        <div class="schematic-body">
+          <figure class="plot">
+            <canvas id="schematic" aria-label="Procedural wireframe for the selected unfilled slot"></canvas>
+            <figcaption id="plot-caption">carrier frame · grows on select</figcaption>
+          </figure>
+          <div class="telemetry">
+            <p class="slot-kicker">shell telemetry</p>
+            <dl id="telemetry"></dl>
+            <p class="slot-kicker">section trace</p>
+            <canvas id="wave" aria-label="Live section waveform"></canvas>
+            <p class="slot-kicker">slot fields</p>
+            <dl class="fields" id="pane-fields"></dl>
+          </div>
+        </div>
       </section>
 
       <section class="window editor" id="editor" data-layer="editor" tabindex="-1">
         <header class="win-bar">
           <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
           <span id="editor-file">shell.sodium</span>
-          <span class="win-mode" id="editor-mode">VIEW</span>
+          <span class="win-mode" id="editor-mode">INSERT</span>
         </header>
         <div class="editor-body" id="editor-body" role="region" aria-label="Editor buffer"></div>
         <footer class="win-status">
           <span id="editor-path">~/sodium/shell.sodium</span>
           <span id="editor-pos">1:1</span>
         </footer>
-      </section>
-
-      <section class="window pane" id="pane" data-layer="pane">
-        <header class="win-bar">
-          <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span id="pane-title">slot · 01</span>
-          <span class="win-mode">UNFILLED</span>
-        </header>
-        <div class="pane-body">
-          <figure class="diagram" id="diagram" aria-label="Placeholder project diagram"></figure>
-          <div class="slot-readout">
-            <p class="slot-kicker" id="pane-kicker">Project slot</p>
-            <h1 id="pane-heading">Slot 01</h1>
-            <p id="pane-copy">Placeholder slot. Name, role, and outcome are not filled in.</p>
-            <dl class="fields" id="pane-fields"></dl>
-          </div>
-        </div>
       </section>
 
       <section class="window terminal" id="terminal" data-layer="terminal">
@@ -91,6 +103,7 @@
         <form class="term-form" id="term-form">
           <label for="term-in">saltrick@sodium:~$</label>
           <input id="term-in" name="command" autocomplete="off" spellcheck="false" autocapitalize="off" />
+          <span class="term-caret" id="term-caret" aria-hidden="true"></span>
         </form>
       </section>
 
@@ -102,41 +115,47 @@
         <div class="side-body" id="side-body"></div>
       </aside>
 
+      <figure class="rig" id="rig" data-layer="matrix" aria-label="Split-key matrix">
+        <figcaption>split-key matrix · follows typing and pointer</figcaption>
+        <svg id="rig-svg" viewBox="0 0 460 118" role="img" aria-hidden="true"></svg>
+      </figure>
+
       <div class="enter-dock">
         <p class="enter-hint" id="enter-hint">// one shell. layered.</p>
-        <button class="enter-btn" id="enter-btn" type="button">enter <span aria-hidden="true">↵</span></button>
+        <div class="enter-actions">
+          <button class="chrome-btn" id="theme-btn-dock" type="button">:theme</button>
+          <button class="enter-btn" id="enter-btn" type="button">enter <span aria-hidden="true">↵</span></button>
+        </div>
       </div>
-
-      <figure class="keymap" aria-label="Keyboard map">
-        <figcaption>keys</figcaption>
-        <div class="key-grid" aria-hidden="true">
-          <span>1</span><span>2</span><span>3</span><span>4</span>
-          <span>j</span><span>k</span><span>/</span><span>:</span>
-        </div>
-        <div class="keys">
-          <span>j k</span><small>wheel</small>
-          <span>1 4</span><small>buffers</small>
-          <span>/</span><small>terminal</small>
-          <span>↵</span><small>open</small>
-        </div>
-      </figure>
     </main>
+
+    <div class="theme-picker" id="theme-picker" hidden role="dialog" aria-label="Colorscheme picker">
+      <p class="picker-title">:theme</p>
+      <div id="theme-list"></div>
+    </div>
 
     <form class="cmdline" id="cmdline" hidden>
       <label for="cmd-in">:</label>
       <input id="cmd-in" autocomplete="off" spellcheck="false" />
     </form>
 
+    <aside class="xray" id="xray" hidden>
+      <p class="slot-kicker">layer inspector</p>
+      <ol id="xray-layers"></ol>
+      <pre id="xray-readout"></pre>
+    </aside>
+
     <footer class="status" aria-live="polite">
       <span id="st-name">SODIUM</span>
-      <span id="st-mode">VIEW</span>
+      <span id="st-mode">INSERT</span>
+      <span id="st-hud">still</span>
       <span id="st-theme">theme ink</span>
       <span id="st-buffer">buffer intro</span>
       <span id="st-slot">slot 01 · unfilled</span>
       <span id="st-term">terminal ready</span>
-      <span class="status-graph" aria-label="Visitor slot">
-        visitor slot
-        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      <span class="status-graph" aria-label="Activity sparkline">
+        activity
+        <canvas id="spark" width="120" height="18"></canvas>
       </span>
       <span id="st-clock">00:00</span>
     </footer>
