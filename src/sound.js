@@ -131,6 +131,23 @@ export function createSound(options = {}) {
     tone({ freq: 880, endFreq: 660, dur: 0.05, gain: 0.026, type: "square" });
   }
 
+  function interact() {
+    tone({ freq: 520, endFreq: 740, dur: 0.06, gain: 0.024, type: "triangle" });
+  }
+
+  function fault() {
+    tone({ freq: 220, endFreq: 140, dur: 0.09, gain: 0.028, type: "sawtooth" });
+  }
+
+  function restore() {
+    tone({ freq: 360, endFreq: 620, dur: 0.08, gain: 0.022, type: "sine" });
+  }
+
+  function explode() {
+    tone({ freq: 180, endFreq: 320, dur: 0.12, gain: 0.02, type: "sine" });
+    tone({ freq: 640, endFreq: 420, dur: 0.1, gain: 0.016, type: "triangle", delay: 0.04 });
+  }
+
   return {
     unlock,
     setEnabled,
@@ -140,5 +157,9 @@ export function createSound(options = {}) {
     theme,
     burst,
     xray,
+    interact,
+    fault,
+    restore,
+    explode,
   };
 }

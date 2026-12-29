@@ -25,28 +25,20 @@ function ease(t) {
   return t * t * (3 - 2 * t);
 }
 
+const MODULES = ["app", "api", "graph", "cycles", "cli", "action", "worker", "html", "git", "test", "ui", "config"];
+
 function lattice() {
   const pts = [];
   const edges = [];
-  const n = 3;
-  for (let z = 0; z < n; z += 1) {
-    for (let y = 0; y < n; y += 1) {
-      for (let x = 0; x < n; x += 1) {
-        pts.push([(x - 1) * 0.72, (y - 1) * 0.72, (z - 1) * 0.72]);
-      }
-    }
+  for (let i = 0; i < 5; i += 1) {
+    const a = -Math.PI / 2 + (i / 5) * Math.PI * 2;
+    pts.push([Math.cos(a) * 0.92, Math.sin(a) * 0.72, Math.sin(a * 2) * 0.18]);
   }
-  const idx = (x, y, z) => z * 9 + y * 3 + x;
-  for (let z = 0; z < n; z += 1) {
-    for (let y = 0; y < n; y += 1) {
-      for (let x = 0; x < n; x += 1) {
-        if (x < n - 1) edges.push([idx(x, y, z), idx(x + 1, y, z)]);
-        if (y < n - 1) edges.push([idx(x, y, z), idx(x, y + 1, z)]);
-        if (z < n - 1) edges.push([idx(x, y, z), idx(x, y, z + 1)]);
-      }
-    }
+  for (let i = 0; i < 5; i += 1) {
+    edges.push([i, (i + 1) % 5]);
+    edges.push([i, (i + 2) % 5]);
   }
-  return { pts, edges, label: "lattice frame", wave: "steps" };
+  return { pts, edges, label: "lattice frame", wave: "steps", names: ["n1", "n2", "n3", "n4", "n5"] };
 }
 
 function nodeGraph() {
@@ -69,7 +61,10 @@ function nodeGraph() {
     [1, 3], [1, 7], [1, 11], [2, 6], [2, 7], [3, 11], [3, 9],
     [4, 5], [4, 8], [4, 10], [5, 6], [5, 10], [6, 8], [7, 9], [8, 10], [9, 11],
   ];
-  return { pts, edges, label: "node graph", wave: "pulses" };
+  const deps = [
+    [1, 0], [2, 0], [3, 1], [4, 0], [5, 4], [6, 2], [7, 1], [8, 4], [9, 3], [10, 5], [11, 3], [6, 8], [10, 8],
+  ];
+  return { pts, edges, deps, label: "node graph", wave: "pulses", names: MODULES };
 }
 
 function pipeline() {
@@ -88,7 +83,7 @@ function pipeline() {
       if (lane > 0 && step % 2 === 0) edges.push([i - steps, i]);
     }
   }
-  return { pts, edges, label: "packet pipeline", wave: "packets" };
+  return { pts, edges, label: "packet pipeline", wave: "packets", lanes, steps };
 }
 
 function orbital() {
@@ -114,7 +109,7 @@ function orbital() {
     edges.push([starts[1] + i, starts[2] + i * 2]);
   }
   edges.push([starts[1] + 3, starts[2] + 9], [starts[0] + 2, starts[2] + 4]);
-  return { pts, edges, label: "orbital rings", wave: "orbit", rings: starts };
+  return { pts, edges, label: "orbital rings", wave: "orbit", rings: starts, workers: [starts[2], starts[2] + 4, starts[2] + 8, starts[2] + 12] };
 }
 
 function waveMesh() {
@@ -133,7 +128,11 @@ function waveMesh() {
       if (row > 0) edges.push([i - cols, i]);
     }
   }
-  return { pts, edges, label: "signal mesh", wave: "topo", cols, rows };
+  const errors = [];
+  for (let row = 3; row < 6; row += 1) {
+    for (let col = 4; col < 7; col += 1) errors.push(row * cols + col);
+  }
+  return { pts, edges, label: "signal mesh", wave: "topo", cols, rows, errors };
 }
 
 const BUILDERS = [lattice, nodeGraph, pipeline, orbital, waveMesh];
@@ -164,7 +163,9 @@ function animatePoints(shape, slot, now, reduced) {
   const pts = shape.pts.map((point) => point.slice());
   if (reduced) return pts;
   const t = now / 1000;
-  if (slot === 1) {
+  if (slot === 0) {
+    for (let i = 0; i < shape.nodes; i += 1) pts[i][1] += Math.sin(t * 1.3 + i) * 0.03;
+  } else if (slot === 1) {
     for (let i = 0; i < shape.nodes; i += 1) {
       pts[i][1] += Math.sin(t * 1.6 + i) * 0.035;
       pts[i][0] += Math.cos(t * 1.1 + i * 0.7) * 0.02;
@@ -215,6 +216,24 @@ function waveSample(kind, now, activity, pointerX) {
   return 0.5 + Math.sin(t * 1.7) * 0.16 * (0.5 + activity) + Math.sin(t * 3.3) * 0.1 + Math.cos(t * 0.7) * 0.06;
 }
 
+function dependentsOf(shape, source) {
+  const incoming = new Map();
+  (shape.deps || []).forEach(([from, to]) => {
+    if (!incoming.has(to)) incoming.set(to, []);
+    incoming.get(to).push(from);
+  });
+  const seen = new Set([source]);
+  const order = [source];
+  for (let i = 0; i < order.length; i += 1) {
+    (incoming.get(order[i]) || []).forEach((next) => {
+      if (seen.has(next)) return;
+      seen.add(next);
+      order.push(next);
+    });
+  }
+  return order;
+}
+
 export function createSchematic(canvas, wave, options) {
   const ctx = canvas.getContext("2d");
   const waveCtx = wave.getContext("2d");
@@ -228,6 +247,16 @@ export function createSchematic(canvas, wave, options) {
     activity: 0.2,
     samples: Array.from({ length: 64 }, () => 0.5),
     shown: PADDED[0].pts.map((point) => point.slice()),
+    projected: [],
+    hitCount: 0,
+    dpr: 1,
+    focus: 0,
+    now: 0,
+    cluster: { dead: new Set(), leader: 0, electUntil: 0 },
+    blast: { source: -1, order: [], started: 0 },
+    wire: { hop: -1, mode: "flow", latencyMs: 0, drop: false },
+    queue: { crashed: -1, job: 0, movedAt: 0 },
+    mesh: { filter: false },
   };
 
   function resize(target) {
@@ -247,6 +276,8 @@ export function createSchematic(canvas, wave, options) {
     if (next === state.slot && state.morph >= 1) return;
     state.from = state.slot;
     state.slot = next;
+    state.focus = next === 3 ? PADDED[next].workers?.[0] ?? 0 : 0;
+    state.note = "";
     if (options.reduced) {
       state.morph = 1;
       state.grow = 1;
@@ -263,6 +294,159 @@ export function createSchematic(canvas, wave, options) {
 
   function bump(amount) {
     state.activity = Math.min(1, state.activity + amount);
+  }
+
+  function aliveLeader() {
+    if (!state.cluster.dead.has(state.cluster.leader)) return state.cluster.leader;
+    for (let i = 0; i < 5; i += 1) {
+      if (!state.cluster.dead.has(i)) return i;
+    }
+    return -1;
+  }
+
+  function syncCluster(cluster) {
+    const nextDead = new Set((cluster.dead || []).map((name) => Number(String(name).replace("n", "")) - 1));
+    const nextLeader = Number(String(cluster.leader || "n1").replace("n", "")) - 1;
+    const leaderChanged = nextLeader !== state.cluster.leader;
+    state.cluster.dead = nextDead;
+    if (leaderChanged && nextDead.size && !options.reduced) {
+      state.cluster.leader = -1;
+      state.cluster.electUntil = state.now + 900;
+    } else {
+      state.cluster.leader = nextLeader;
+      state.cluster.electUntil = 0;
+    }
+  }
+
+  function syncWire(wire) {
+    state.wire.latencyMs = wire.latencyMs || 0;
+    state.wire.drop = !!wire.drop;
+    if (wire.drop) state.wire.mode = "drop";
+    else if (wire.latencyMs) state.wire.mode = "delay";
+    else state.wire.mode = "flow";
+    if ((wire.drop || wire.latencyMs) && state.wire.hop < 0) state.wire.hop = 8;
+    if (!wire.drop && !wire.latencyMs) state.wire.hop = -1;
+  }
+
+  function note(text) {
+    state.note = text;
+    return text;
+  }
+
+  function interact(index = state.focus) {
+    const shape = PADDED[state.slot];
+    const node = Math.max(0, Math.min(shape.nodes - 1, index));
+    state.focus = node;
+    if (state.slot === 0) {
+      if (state.cluster.dead.has(node)) {
+        state.cluster.dead.delete(node);
+        state.cluster.electUntil = 0;
+        return note(`restored n${node + 1}`);
+      }
+      if (state.cluster.dead.size >= 4) return note("one node stays up");
+      const wasLeader = state.cluster.leader === node;
+      state.cluster.dead.add(node);
+      if (wasLeader) {
+        state.cluster.electUntil = options.reduced ? 0 : state.now + 900;
+        state.cluster.leader = aliveLeader();
+        return note(options.reduced ? `n${node + 1} down · leader n${state.cluster.leader + 1}` : `n${node + 1} down · election`);
+      }
+      return note(`n${node + 1} down`);
+    }
+    if (state.slot === 1) {
+      state.blast = { source: node, order: dependentsOf(shape, node), started: state.now };
+      return note(`${shape.names[node]} impact · ${state.blast.order.length} modules`);
+    }
+    if (state.slot === 2) {
+      if (state.wire.hop === node && state.wire.mode === "delay") {
+        state.wire.mode = "drop";
+        state.wire.drop = true;
+        return note("packet drop at this hop");
+      }
+      if (state.wire.hop === node && state.wire.mode === "drop") {
+        state.wire.mode = "flow";
+        state.wire.drop = false;
+        state.wire.latencyMs = 0;
+        state.wire.hop = -1;
+        return note("packet flow restored");
+      }
+      state.wire.hop = node;
+      state.wire.mode = "delay";
+      state.wire.latencyMs = Math.max(state.wire.latencyMs, 180);
+      state.wire.drop = false;
+      return note("delay injected at this hop");
+    }
+    if (state.slot === 3) {
+      const workers = shape.workers || [];
+      let worker = workers.includes(node) ? node : -1;
+      if (worker < 0) {
+        const origin = state.projected[node];
+        let best = workers[state.queue.job % workers.length] ?? workers[0];
+        let bestD = Infinity;
+        workers.forEach((candidate) => {
+          const point = state.projected[candidate];
+          if (!origin || !point) return;
+          const dist = Math.hypot(point[0] - origin[0], point[1] - origin[1]);
+          if (dist < bestD) {
+            bestD = dist;
+            best = candidate;
+          }
+        });
+        worker = best;
+      }
+      state.focus = worker;
+      if (state.queue.crashed === worker) {
+        state.queue.crashed = -1;
+        return note("worker restored");
+      }
+      state.queue.crashed = worker;
+      state.queue.job = (workers.indexOf(worker) + 1) % workers.length;
+      state.queue.movedAt = state.now;
+      return note("worker crashed · job reassigned");
+    }
+    state.mesh.filter = !state.mesh.filter;
+    return note(state.mesh.filter ? "error cluster highlighted" : "mesh filter cleared");
+  }
+
+  function focusables() {
+    const shape = PADDED[state.slot];
+    if (state.slot === 0) return [0, 1, 2, 3, 4];
+    if (state.slot === 3) return shape.workers || [];
+    return Array.from({ length: shape.nodes }, (_, i) => i);
+  }
+
+  function focusStep(delta) {
+    const nodes = focusables();
+    const current = Math.max(0, nodes.indexOf(state.focus));
+    state.focus = nodes[(current + delta + nodes.length) % nodes.length];
+    return state.focus;
+  }
+
+  function hit(cssX, cssY) {
+    const x = cssX * state.dpr;
+    const y = cssY * state.dpr;
+    let best = -1;
+    let bestD = 34 * state.dpr;
+    for (let i = 0; i < state.hitCount; i += 1) {
+      const point = state.projected[i];
+      if (!point) continue;
+      const dist = Math.hypot(point[0] - x, point[1] - y);
+      if (dist < bestD) {
+        bestD = dist;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  function hint() {
+    return [
+      "click a node to knock it out, click again to restore",
+      "click a module to spread its impact",
+      "click a hop to delay, click again to drop",
+      "click a worker to crash it and reassign the job",
+      "click the mesh to highlight the error cluster",
+    ][state.slot];
   }
 
   function drawEdges(edges, projected, colors, alpha, width) {
@@ -283,7 +467,10 @@ export function createSchematic(canvas, wave, options) {
   }
 
   function draw(now, colors) {
-    const { w, h } = resize(canvas);
+    state.now = now;
+    const sized = resize(canvas);
+    const { w, h } = sized;
+    state.dpr = sized.dpr;
     ctx.clearRect(0, 0, w, h);
     const target = PADDED[state.slot];
     const source = PADDED[state.from];
@@ -295,6 +482,12 @@ export function createSchematic(canvas, wave, options) {
     } else {
       state.grow = 1;
       state.morph = 1;
+    }
+
+    if (state.cluster.electUntil && now >= state.cluster.electUntil) {
+      state.cluster.leader = aliveLeader();
+      state.cluster.electUntil = 0;
+      state.note = `leader n${state.cluster.leader + 1}`;
     }
 
     const morph = ease(state.morph);
@@ -309,7 +502,7 @@ export function createSchematic(canvas, wave, options) {
 
     const ax = -0.42 + (state.pointer.y - 0.5) * 0.35;
     const ay = state.spin + (state.pointer.x - 0.5) * 0.45;
-    const scale = Math.min(w, h) * 0.28;
+    const scale = Math.min(w, h) * 0.46;
     const projected = local.map((pt) => {
       const pulled = [
         pt[0] + (state.pointer.x - 0.5) * 0.18,
@@ -318,24 +511,12 @@ export function createSchematic(canvas, wave, options) {
       ];
       return project(rot(pulled, ax, ay), w, h, scale);
     });
+    state.projected = projected;
+    state.hitCount = state.morph > 0.92 ? target.nodes : 0;
 
     ctx.strokeStyle = colors.line;
     ctx.lineWidth = Math.max(1, w / 420);
     ctx.fillStyle = colors.accent;
-
-    const gx = Math.max(0, Math.min(1, state.pointer.x)) * w;
-    const gy = Math.max(0, Math.min(1, state.pointer.y)) * h;
-    ctx.globalAlpha = 0.28;
-    const fieldCount = Math.max(source.nodes, target.nodes);
-    for (let i = 0; i < fieldCount; i += 2) {
-      const point = projected[i];
-      if (!point) continue;
-      ctx.beginPath();
-      ctx.moveTo(gx, gy);
-      ctx.lineTo(point[0], point[1]);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
 
     const width = Math.max(1, w / 420);
     const reveal = state.grow;
@@ -346,58 +527,45 @@ export function createSchematic(canvas, wave, options) {
       drawEdges(target.edges, projected, colors, reveal, width);
     }
 
-    if (!options.reduced && state.slot === 1 && state.morph > 0.55) {
-      const pulse = 0.35 + (Math.sin(now / 180) * 0.5 + 0.5) * 0.65;
+    if (state.slot === 1 && state.blast.source >= 0 && state.morph > 0.7) {
+      const age = options.reduced ? 99 : (now - state.blast.started) / 180;
       ctx.strokeStyle = colors.accent;
       ctx.lineWidth = width * 1.8;
-      target.edges.forEach((edge, i) => {
-        if (i % 3 !== Math.floor(now / 220) % 3) return;
-        const pa = projected[edge[0]];
-        const pb = projected[edge[1]];
-        ctx.globalAlpha = pulse * state.morph;
+      (target.deps || []).forEach(([from, to]) => {
+        const fi = state.blast.order.indexOf(from);
+        const ti = state.blast.order.indexOf(to);
+        if (fi < 0 && ti < 0) return;
+        if (Math.max(fi, ti) > age) return;
+        const pa = projected[from];
+        const pb = projected[to];
+        if (!pa || !pb) return;
+        ctx.globalAlpha = 0.9;
         ctx.beginPath();
         ctx.moveTo(pa[0], pa[1]);
         ctx.lineTo(pb[0], pb[1]);
         ctx.stroke();
       });
       ctx.globalAlpha = 1;
-      ctx.lineWidth = width;
     }
 
     if (!options.reduced && (state.slot === 2 || (state.from === 2 && state.morph < 1))) {
       const flow = state.slot === 2 ? target : source;
-      const travel = (now / 700) % 1;
+      const slow = state.wire.mode === "delay" ? 1600 : 700;
+      const travel = (now / slow) % 1;
       ctx.fillStyle = colors.accent;
       flow.edges.forEach((edge, i) => {
         if (i % 2) return;
+        if (state.slot === 2 && state.wire.mode === "drop" && (edge[0] === state.wire.hop || edge[1] === state.wire.hop)) return;
         const pa = projected[edge[0]];
         const pb = projected[edge[1]];
         if (!pa || !pb) return;
         const t = (travel + i * 0.07) % 1;
-        const x = lerp(pa[0], pb[0], t);
-        const y = lerp(pa[1], pb[1], t);
         ctx.globalAlpha = 0.85 * (state.slot === 2 ? morph : 1 - morph);
         ctx.beginPath();
-        ctx.arc(x, y, 2.1 * (w / 280), 0, Math.PI * 2);
+        ctx.arc(lerp(pa[0], pb[0], t), lerp(pa[1], pb[1], t), 2.1 * (w / 280), 0, Math.PI * 2);
         ctx.fill();
       });
       ctx.globalAlpha = 1;
-    }
-
-    if (!options.reduced && state.slot === 3 && state.morph > 0.6 && target.rings) {
-      const hop = Math.floor(now / 640) % 3;
-      const start = target.rings[hop];
-      const count = hop === 0 ? 8 : hop === 1 ? 12 : 16;
-      const index = start + (Math.floor(now / 640) % count);
-      const point = projected[index];
-      if (point) {
-        ctx.strokeStyle = colors.accent;
-        ctx.globalAlpha = 0.9;
-        ctx.beginPath();
-        ctx.arc(point[0], point[1], 5.5 * (w / 280), 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-      }
     }
 
     const nodeLimit = Math.round(lerp(source.nodes, target.nodes, morph));
@@ -405,27 +573,68 @@ export function createSchematic(canvas, wave, options) {
       if (i / Math.max(1, nodeLimit) > reveal) break;
       const point = projected[i];
       if (!point) continue;
+      const dead = state.slot === 0 && state.morph > 0.8 && state.cluster.dead.has(i);
+      const error = state.slot === 4 && (target.errors || []).includes(i);
+      const dim = state.slot === 4 && state.mesh.filter && !error;
+      const hot = (state.slot === 1 && state.blast.order.includes(i)) || (state.slot === 0 && state.cluster.leader === i && !dead);
+      ctx.globalAlpha = dead || dim ? 0.28 : 1;
       ctx.beginPath();
-      ctx.arc(point[0], point[1], 1.4 * point[2] * (w / 280), 0, Math.PI * 2);
+      ctx.arc(point[0], point[1], (hot || error ? 2.6 : 1.5) * point[2] * (w / 280), 0, Math.PI * 2);
       ctx.fill();
+      if ((state.slot === 0 && i < 5) || i === state.focus) {
+        ctx.strokeStyle = colors.accent;
+        ctx.globalAlpha = i === state.focus ? 0.95 : 0.55;
+        ctx.beginPath();
+        ctx.arc(point[0], point[1], (i === state.focus ? 8 : 6) * (w / 280), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (state.slot === 0 && i < 5) {
+        ctx.globalAlpha = dead ? 0.4 : 0.9;
+        ctx.fillStyle = colors.accent;
+        ctx.font = `${Math.max(10, w / 42)}px sans-serif`;
+        const electing = state.cluster.electUntil && now < state.cluster.electUntil;
+        ctx.fillText(`n${i + 1}${!electing && state.cluster.leader === i && !dead ? " lead" : ""}`, point[0] + 8, point[1] - 6);
+      }
+      if (state.slot === 1 && state.morph > 0.85 && target.names?.[i]) {
+        ctx.globalAlpha = state.blast.order.includes(i) || i === state.focus ? 0.95 : 0.55;
+        ctx.fillStyle = colors.accent;
+        ctx.font = `${Math.max(9, w / 52)}px sans-serif`;
+        ctx.fillText(target.names[i], point[0] + 7, point[1] - 5);
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = colors.accent;
     }
 
-    ctx.strokeStyle = colors.line;
-    ctx.globalAlpha = 0.45;
-    ctx.beginPath();
-    ctx.moveTo(w * 0.08, h * 0.5);
-    ctx.lineTo(w * 0.92, h * 0.5);
-    ctx.moveTo(w * 0.5, h * 0.1);
-    ctx.lineTo(w * 0.5, h * 0.9);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
+    if (state.slot === 3 && state.morph > 0.7 && target.workers) {
+      const worker = target.workers[state.queue.job % target.workers.length];
+      const point = projected[worker];
+      if (point) {
+        ctx.strokeStyle = colors.accent;
+        ctx.beginPath();
+        ctx.arc(point[0], point[1], 7 * (w / 280), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (state.queue.crashed >= 0) {
+        const crashed = projected[state.queue.crashed];
+        if (crashed) {
+          ctx.globalAlpha = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(crashed[0] - 6, crashed[1] - 6);
+          ctx.lineTo(crashed[0] + 6, crashed[1] + 6);
+          ctx.moveTo(crashed[0] + 6, crashed[1] - 6);
+          ctx.lineTo(crashed[0] - 6, crashed[1] + 6);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
 
-    const scan = ((now / 1800) % 1) * h;
-    if (!options.reduced) {
-      ctx.fillStyle = colors.accent;
-      ctx.globalAlpha = 0.08;
-      ctx.fillRect(0, scan, w, 10);
-      ctx.globalAlpha = 1;
+    if (state.slot === 2 && state.wire.hop >= 0) {
+      const point = projected[state.wire.hop];
+      if (point) {
+        ctx.strokeStyle = colors.accent;
+        ctx.strokeRect(point[0] - 7, point[1] - 7, 14, 14);
+      }
     }
 
     const waveSize = resize(wave);
@@ -454,8 +663,36 @@ export function createSchematic(canvas, wave, options) {
       nodes,
       spin: state.spin,
       morph: state.morph,
+      note: state.note || "",
+      hint: hint(),
     };
   }
 
-  return { draw, setSlot, setPointer, bump };
+  return {
+    draw,
+    setSlot,
+    setPointer,
+    bump,
+    hit,
+    interact,
+    focusStep,
+    hint,
+    syncCluster,
+    syncWire,
+    wireState() {
+      return { hop: state.wire.hop, mode: state.wire.mode, latencyMs: state.wire.latencyMs, drop: state.wire.drop };
+    },
+    currentNote() {
+      return state.note || "";
+    },
+    focusNode(index) {
+      state.focus = index;
+    },
+    focus() {
+      return state.focus;
+    },
+    note(text) {
+      state.note = text;
+    },
+  };
 }

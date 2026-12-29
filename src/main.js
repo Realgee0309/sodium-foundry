@@ -6,6 +6,7 @@ import { createSchematic } from "./schematic.js";
 import { createFx, createWheelFx, drawSpark, traceCad } from "./fx.js";
 import { createSound } from "./sound.js";
 import { PROJECTS, PROFILE, STACK as PROJECT_STACK, findProject } from "./projects.js";
+import { createSims } from "./sims.js";
 
 const THEMES = [
   { id: "ink", swatches: ["#07090c", "#0c1016", "#8fd0c8", "#9bb7ff", "#c6e2a8"] },
@@ -16,7 +17,7 @@ const THEMES = [
 ];
 const THEME_IDS = THEMES.map((theme) => theme.id);
 const BUFFERS = ["about", "work", "stack", "contact"];
-const COMMANDS = ["help", "whoami", "ls", "about", "work", "stack", "contact", "open", "theme", "xray", "sound", "layers", "history", "clear"];
+const COMMANDS = ["help", "whoami", "ls", "about", "work", "stack", "contact", "open", "theme", "xray", "sound", "layers", "history", "clear", "interact", "put", "get", "del", "cluster", "kill", "restore", "send", "latency", "drop", "stats", "replay", "demo"];
 const PROMPT = "jerald@sodium:~$";
 const LAYERS = [
   ["z0", "wall"],
@@ -49,6 +50,10 @@ const schematicPanel = document.getElementById("schematic-panel");
 const schematicTitle = document.getElementById("schematic-title");
 const schematicMode = document.getElementById("schematic-mode");
 const plotCaption = document.getElementById("plot-caption");
+const plotHint = document.getElementById("plot-hint");
+const demoLaunch = document.getElementById("demo-launch");
+const demoRoot = document.getElementById("demo-root");
+const schematicCanvas = document.getElementById("schematic");
 const telemetry = document.getElementById("telemetry");
 const paneFields = document.getElementById("pane-fields");
 const projectBrief = document.getElementById("project-brief");
@@ -116,6 +121,8 @@ const schematic = createSchematic(document.getElementById("schematic"), document
 const fx = createFx(document.getElementById("fx"), reducedMotion);
 const wheelFx = createWheelFx(document.getElementById("wheel-fx"), reducedMotion);
 const sound = createSound({ reduced: reducedMotion });
+const sims = createSims();
+let demoHandle = null;
 let lastDetentSlot = 0;
 
 wheelTicks.innerHTML = Array.from({ length: 11 }, (_, i) => {
@@ -400,10 +407,10 @@ function renderPane(drawInfo) {
   const repoLink = `<a class="repo-link" href="${slot.repo}" target="_blank" rel="noopener noreferrer">${slot.repo.replace("https://", "")}</a>`;
   const fields = [
     ["name", slot.name],
-    ["about", slot.summary],
-    ["highlights", slot.highlights.join(" · ")],
-    ["stack", slot.stack.join(", ")],
     ["repo", repoLink],
+    ["about", slot.summary],
+    ["stack", slot.stack.join(", ")],
+    ["highlights", slot.highlights.join(" · ")],
   ]
     .map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`)
     .join("");
@@ -411,6 +418,8 @@ function renderPane(drawInfo) {
   if (projectBrief) projectBrief.innerHTML = `<dl class="fields">${fields}</dl>`;
   const info = drawInfo || lastDraw;
   plotCaption.textContent = `${info.label} · ${slot.name}`;
+  if (plotHint) plotHint.textContent = info.note ? `${info.hint || schematic.hint()} · ${info.note}` : info.hint || schematic.hint();
+  if (demoLaunch) demoLaunch.hidden = slot.name !== "logmesh" || state.phase === "intro";
   telemetry.innerHTML = [
     ["frame", `${state.frameMs.toFixed(1)} ms`],
     ["rate", `${state.fps} /s`],
@@ -530,6 +539,8 @@ function setSlot(index, announce) {
   state.slot = next;
   wheelMotion.target += delta;
   schematic.setSlot(next);
+  schematic.syncCluster(sims.clusterState());
+  schematic.syncWire(sims.wireState());
   if (next !== lastDetentSlot) {
     lastDetentSlot = next;
     sound.detent();
@@ -691,12 +702,83 @@ function helpLines() {
     "contact           open contact",
     "open <slot|name>  select a project",
     "theme <name>      ink, phosphor, amber, blueprint, vellum",
-    "xray              toggle the layer inspector",
+    "xray              toggle the exploded layer view",
     "sound [on|off]    toggle tactile sound",
     "layers            list the page layers",
+    "interact          run the drawing interaction",
+    "put/get/del       simulated distkv store",
+    "cluster           simulated distkv status",
+    "kill/restore      simulated distkv node",
+    "send/latency/drop simulated wiretap traffic",
+    "stats/replay      simulated wiretap stats",
+    "demo              open the logmesh viewer",
     "history           show recent commands",
     "clear             wipe the terminal",
   ];
+}
+
+function ensureSlot(index) {
+  if (state.phase === "intro") openShell();
+  if (state.slot !== index) setSlot(index, false);
+}
+
+function syncDrawing() {
+  schematic.syncCluster(sims.clusterState());
+  schematic.syncWire(sims.wireState());
+}
+
+async function openDemo() {
+  ensureSlot(4);
+  const module = await import("./logmesh-demo.js");
+  demoHandle = module.mountLogmeshDemo(demoRoot, {
+    onClose() {
+      demoHandle = null;
+    },
+  });
+  sound.interact();
+}
+
+function closeDemo() {
+  if (demoHandle) demoHandle.close();
+  demoHandle = null;
+  if (demoRoot) {
+    demoRoot.hidden = true;
+    demoRoot.replaceChildren();
+  }
+}
+
+function refreshPlotHint() {
+  if (!plotHint) return;
+  const note = schematic.currentNote();
+  plotHint.textContent = note ? `${schematic.hint()} · ${note}` : schematic.hint();
+}
+
+function runInteraction(index) {
+  if (state.phase !== "shell") openShell();
+  if (state.slot === 0) {
+    const node = `n${(index ?? schematic.focus()) + 1}`;
+    const dead = sims.clusterState().dead.includes(node);
+    const result = dead ? sims.restore(node) : sims.kill(node);
+    syncDrawing();
+    schematic.note(result.text);
+    if (result.ok) sound[dead ? "restore" : "fault"]();
+    refreshPlotHint();
+    return result.text;
+  }
+  const note = schematic.interact(index);
+  if (state.slot === 2) {
+    const wire = schematic.wireState();
+    if (wire.drop) sims.setDrop(true);
+    else if (wire.mode === "delay") sims.setLatency(wire.latencyMs || 180);
+    else {
+      sims.setDrop(false);
+      sims.setLatency(0);
+    }
+  }
+  if (/down|crash|drop|delay|impact|error/.test(note)) sound.fault();
+  else sound.interact();
+  refreshPlotHint();
+  return note;
 }
 
 function setSound(on) {
@@ -707,10 +789,14 @@ function setSound(on) {
 
 function toggleXray(force) {
   state.xray = typeof force === "boolean" ? force : !state.xray;
-  sound.xray();
+  sound.explode();
   document.body.classList.toggle("is-xray", state.xray);
+  if (!state.xray) {
+    document.body.style.setProperty("--tilt-x", "0deg");
+    document.body.style.setProperty("--tilt-y", "0deg");
+  }
   xray.hidden = !state.xray;
-  xrayLayers.innerHTML = LAYERS.map(([z, name]) => `<li>${z} · ${name}</li>`).join("");
+  xrayLayers.innerHTML = ["wall", "wheel", "drawing", "editor", "terminal", "index", "hud"].map((name) => `<li>${name}</li>`).join("");
   setHud(state.xray ? "xray" : "still");
   syncStatus();
 }
@@ -812,6 +898,92 @@ async function runCommand(input) {
   }
   if (name === "clear") {
     termOut.replaceChildren();
+    return;
+  }
+  if (name === "interact") {
+    printLine("Drawing interaction. Sample state only.", "is-dim");
+    printLine(runInteraction());
+    return;
+  }
+  if (name === "put" || name === "get" || name === "del" || name === "cluster" || name === "kill" || name === "restore") {
+    ensureSlot(0);
+    printLine("simulated distkv · sample data, not a measurement", "is-dim");
+    if (name === "put") {
+      const [key, ...value] = rest;
+      if (!key || !value.length) printLine("Use put <key> <value>.", "is-dim");
+      else printLine(sims.put(key, value.join(" ")).text);
+    } else if (name === "get") {
+      if (!arg) printLine("Use get <key>.", "is-dim");
+      else printLine(sims.get(arg).text);
+    } else if (name === "del") {
+      if (!arg) printLine("Use del <key>.", "is-dim");
+      else printLine(sims.del(arg).text);
+    } else if (name === "cluster") {
+      printLine(sims.status().text);
+    } else if (name === "kill") {
+      const result = sims.kill(arg || "n1");
+      syncDrawing();
+      schematic.note(result.text);
+      refreshPlotHint();
+      if (result.ok) sound.fault();
+      printLine(result.text);
+    } else {
+      const result = sims.restore(arg);
+      syncDrawing();
+      schematic.note(result.text);
+      refreshPlotHint();
+      if (result.ok) sound.restore();
+      printLine(result.text);
+    }
+    return;
+  }
+  if (name === "send" || name === "latency" || name === "drop" || name === "stats" || name === "replay") {
+    ensureSlot(2);
+    printLine("simulated wiretap · sample data, not a measurement", "is-dim");
+    if (name === "latency") {
+      const ms = Number(arg || 180);
+      if (!Number.isFinite(ms)) printLine("Use latency <milliseconds>.", "is-dim");
+      else {
+        sims.setLatency(ms);
+        syncDrawing();
+        schematic.note(`simulated latency ${sims.wireState().latencyMs} ms`);
+        sound.fault();
+        refreshPlotHint();
+        printLine(`simulated latency set to ${sims.wireState().latencyMs} ms`);
+      }
+    } else if (name === "drop") {
+      const on = arg !== "off";
+      sims.setDrop(on);
+      syncDrawing();
+      schematic.note(on ? "simulated drop on" : "simulated drop off");
+      sound.fault();
+      refreshPlotHint();
+      printLine(on ? "simulated drop on" : "simulated drop off");
+    } else if (name === "stats") {
+      const stats = sims.stats();
+      printLine(`simulated requests ${stats.count} · dropped ${stats.dropped} · p50 ${stats.p50} ms · p95 ${stats.p95} ms`);
+    } else if (name === "replay") {
+      const entry = sims.replay();
+      if (!entry) printLine("No simulated request to replay.", "is-dim");
+      else {
+        syncDrawing();
+        schematic.note(`simulated replay ${entry.route} · ${entry.totalMs} ms`);
+        refreshPlotHint();
+        printLine(`simulated replay ${entry.route} · ${entry.status} · ${entry.totalMs} ms`);
+      }
+    } else {
+      const entry = sims.send(arg || "/v1/items");
+      syncDrawing();
+      schematic.note(`simulated ${entry.route} · ${entry.status} · ${entry.totalMs} ms`);
+      refreshPlotHint();
+      sound.interact();
+      printLine(`simulated ${entry.route} · ${entry.status} · ${entry.totalMs} ms`);
+    }
+    return;
+  }
+  if (name === "demo") {
+    printLine("Opening the logmesh viewer. Sample data and local files stay in this browser.", "is-dim");
+    await openDemo();
     return;
   }
   printLine(`No command named ${name}. Type help.`, "is-dim");
@@ -917,6 +1089,19 @@ themeBtnDock.addEventListener("click", () => {
   else closeThemePicker();
 });
 xrayBtn.addEventListener("click", () => toggleXray());
+demoLaunch?.addEventListener("click", () => {
+  openDemo();
+});
+schematicCanvas.addEventListener("click", (event) => {
+  const rect = schematicCanvas.getBoundingClientRect();
+  const index = schematic.hit(event.clientX - rect.left, event.clientY - rect.top);
+  if (index < 0 && state.slot !== 4) return;
+  if (index >= 0) schematic.focusNode(index);
+  runInteraction(index >= 0 ? index : undefined);
+});
+schematicCanvas.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" || event.key === " ") event.preventDefault();
+});
 soundBtn.addEventListener("click", () => {
   sound.unlock();
   setSound(!state.sound);
@@ -969,6 +1154,8 @@ function endDrag() {
   state.slot = slot;
   wheelMotion.target = snapped;
   schematic.setSlot(slot);
+  schematic.syncCluster(sims.clusterState());
+  schematic.syncWire(sims.wireState());
   if (slot !== lastDetentSlot) {
     lastDetentSlot = slot;
     sound.detent();
@@ -1009,12 +1196,27 @@ window.addEventListener("keydown", (event) => {
     pulseKey(event.key.length === 1 ? event.key : " ");
   }
   if (event.key === "Escape") {
+    if (demoHandle || (demoRoot && !demoRoot.hidden)) {
+      closeDemo();
+      termIn.blur();
+      return;
+    }
+    if (state.xray) {
+      toggleXray(false);
+      termIn.blur();
+      return;
+    }
     closeCmdline();
     closeThemePicker();
     termIn.blur();
     return;
   }
   if (typing) return;
+  if (event.target === schematicCanvas && (event.key === "Enter" || event.key === " ")) {
+    event.preventDefault();
+    runInteraction();
+    return;
+  }
   if (event.key === "Enter") {
     event.preventDefault();
     if (state.phase === "intro") openShell();
@@ -1038,6 +1240,18 @@ window.addEventListener("keydown", (event) => {
   if (event.key === "x") {
     toggleXray();
     return;
+  }
+  if (event.target === schematicCanvas) {
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      event.preventDefault();
+      schematic.focusStep(1);
+      return;
+    }
+    if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      event.preventDefault();
+      schematic.focusStep(-1);
+      return;
+    }
   }
   if (event.key === "m") {
     setSound(!state.sound);
@@ -1071,6 +1285,10 @@ window.addEventListener("pointermove", (event) => {
   const localX = plot.width ? (event.clientX - plot.left) / plot.width : x;
   const localY = plot.height ? (event.clientY - plot.top) / plot.height : y;
   schematic.setPointer(localX, localY);
+  if (state.xray && !reducedMotion && window.innerWidth > 900) {
+    document.body.style.setProperty("--tilt-x", `${((0.5 - y) * 10).toFixed(2)}deg`);
+    document.body.style.setProperty("--tilt-y", `${((x - 0.5) * 12).toFixed(2)}deg`);
+  }
   rig.point(event.clientX, event.clientY);
   if (state.hud !== "keying" && state.hud !== "spinning" && state.hud !== "opening") setHud("tracking");
   state.activity = Math.min(1, state.activity + 0.04);

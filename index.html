@@ -20,7 +20,7 @@
   <body data-theme="ink" data-phase="intro" data-mode="insert" data-hud="still">
     <a class="skip" href="#terminal">Skip to the terminal</a>
 
-    <div class="wall" id="wall" aria-hidden="true"></div>
+    <div class="wall" id="wall" data-layer-name="wall" aria-hidden="true"></div>
     <div class="wall-depth" id="wall-depth" aria-hidden="true"></div>
     <div class="wall-glow" aria-hidden="true"></div>
     <div class="scan" aria-hidden="true"></div>
@@ -46,7 +46,7 @@
     </header>
 
     <main class="desk" id="desk">
-      <section class="wheel" id="wheel" data-layer="wheel" aria-label="Project wheel">
+      <section class="wheel" id="wheel" data-layer="wheel" data-layer-name="wheel" aria-label="Project wheel">
         <p class="wheel-label">~/work</p>
         <canvas class="wheel-fx" id="wheel-fx" aria-hidden="true"></canvas>
         <svg class="wheel-rail" viewBox="0 0 240 560" aria-hidden="true">
@@ -58,7 +58,7 @@
         <p class="wheel-readout" id="wheel-readout">distkv</p>
       </section>
 
-      <section class="window schematic" id="schematic-panel" data-layer="schematic" tabindex="-1">
+      <section class="window schematic" id="schematic-panel" data-layer="schematic" data-layer-name="drawing" tabindex="-1">
         <header class="win-bar">
           <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
           <span id="schematic-title">drawing · distkv</span>
@@ -66,8 +66,10 @@
         </header>
         <div class="schematic-body">
           <figure class="plot">
-            <canvas id="schematic" aria-label="Procedural wireframe for the selected project"></canvas>
+            <canvas id="schematic" tabindex="0" role="img" aria-describedby="plot-hint" aria-label="Interactive wireframe for the selected project. Arrow keys move the focus. Enter runs the interaction."></canvas>
             <figcaption id="plot-caption">lattice frame · distkv</figcaption>
+            <p class="plot-hint" id="plot-hint">click a node to knock it out, click again to restore</p>
+            <button class="demo-launch" id="demo-launch" type="button" hidden>open logmesh viewer</button>
           </figure>
           <div class="telemetry">
             <p class="slot-kicker">shell telemetry</p>
@@ -80,7 +82,7 @@
         <div class="project-brief" id="project-brief" aria-live="polite"></div>
       </section>
 
-      <section class="window editor" id="editor" data-layer="editor" tabindex="-1">
+      <section class="window editor" id="editor" data-layer="editor" data-layer-name="editor" tabindex="-1">
         <header class="win-bar">
           <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
           <span id="editor-file">shell.sodium</span>
@@ -93,7 +95,7 @@
         </footer>
       </section>
 
-      <section class="window terminal" id="terminal" data-layer="terminal">
+      <section class="window terminal" id="terminal" data-layer="terminal" data-layer-name="terminal">
         <header class="win-bar">
           <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
           <span>terminal · portfolio shell</span>
@@ -107,7 +109,7 @@
         </form>
       </section>
 
-      <aside class="window side" id="side" data-layer="side">
+      <aside class="window side" id="side" data-layer="side" data-layer-name="index">
         <header class="win-bar">
           <span>index · slots</span>
           <span class="win-mode">OPEN</span>
@@ -139,13 +141,15 @@
       <input id="cmd-in" autocomplete="off" spellcheck="false" />
     </form>
 
+    <div class="demo-root" id="demo-root" hidden></div>
+
     <aside class="xray" id="xray" hidden>
       <p class="slot-kicker">layer inspector</p>
       <ol id="xray-layers"></ol>
       <pre id="xray-readout"></pre>
     </aside>
 
-    <footer class="status" aria-live="polite">
+    <footer class="status" data-layer-name="hud" aria-live="polite">
       <span id="st-name">SODIUM</span>
       <span id="st-mode">INSERT</span>
       <span id="st-hud">still</span>
