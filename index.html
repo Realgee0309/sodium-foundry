@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#07090c" />
     <meta
       name="description"
-      content="Jerald, software engineer. SODIUM is a layered portfolio shell. Project, stack, and contact entries stay unfilled until they are added."
+      content="Jerald, software engineer. SODIUM is a layered portfolio shell for distkv, blastradius, wiretap, orbital-queue, and logmesh."
     />
     <title>Jerald — SODIUM</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -55,29 +55,29 @@
           <g id="wheel-ticks"></g>
         </svg>
         <div class="wheel-track" id="wheel-track"></div>
-        <p class="wheel-readout" id="wheel-readout">slot 01 · unfilled</p>
+        <p class="wheel-readout" id="wheel-readout">distkv</p>
       </section>
 
       <section class="window schematic" id="schematic-panel" data-layer="schematic" tabindex="-1">
         <header class="win-bar">
           <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span id="schematic-title">drawing · slot 01</span>
-          <span class="win-mode" id="schematic-mode">UNFILLED</span>
+          <span id="schematic-title">drawing · distkv</span>
+          <span class="win-mode" id="schematic-mode">distkv</span>
         </header>
         <div class="schematic-body">
           <figure class="plot">
-            <canvas id="schematic" aria-label="Procedural wireframe for the selected unfilled slot"></canvas>
-            <figcaption id="plot-caption">carrier frame · grows on select</figcaption>
+            <canvas id="schematic" aria-label="Procedural wireframe for the selected project"></canvas>
+            <figcaption id="plot-caption">lattice frame · distkv</figcaption>
           </figure>
           <div class="telemetry">
             <p class="slot-kicker">shell telemetry</p>
             <dl id="telemetry"></dl>
             <p class="slot-kicker">section trace</p>
             <canvas id="wave" aria-label="Live section waveform"></canvas>
-            <p class="slot-kicker">slot fields</p>
-            <dl class="fields" id="pane-fields"></dl>
+            <dl class="fields" id="pane-fields" hidden></dl>
           </div>
         </div>
+        <div class="project-brief" id="project-brief" aria-live="polite"></div>
       </section>
 
       <section class="window editor" id="editor" data-layer="editor" tabindex="-1">
@@ -151,7 +151,7 @@
       <span id="st-hud">still</span>
       <span id="st-theme">theme ink</span>
       <span id="st-buffer">buffer intro</span>
-      <span id="st-slot">slot 01 · unfilled</span>
+      <span id="st-slot">distkv</span>
       <span id="st-term">terminal ready</span>
       <button class="status-btn" id="sound-btn" type="button" aria-pressed="false">sound off</button>
       <span class="status-graph" aria-label="Activity sparkline">

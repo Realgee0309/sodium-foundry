@@ -114,7 +114,7 @@ function orbital() {
     edges.push([starts[1] + i, starts[2] + i * 2]);
   }
   edges.push([starts[1] + 3, starts[2] + 9], [starts[0] + 2, starts[2] + 4]);
-  return { pts, edges, label: "orbital states", wave: "orbit", rings: starts };
+  return { pts, edges, label: "orbital rings", wave: "orbit", rings: starts };
 }
 
 function waveMesh() {

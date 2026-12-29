@@ -4,7 +4,7 @@ Jerald's software engineer portfolio, built as one layered shell.
 
 The page is a single viewport. A drifting code wall sits behind a curved project wheel, a procedural drawing, an editor, a terminal, a split-key matrix, and a status bar.
 
-The name and the role are real. Project, stack, biography, contact, and count entries are unfilled placeholders until they are added. The site does not invent employers, clients, metrics, or GitHub stats. Telemetry on the page is live shell state: frame time, pointer, wheel angle, and draw progress.
+The name and the role are real. The work wheel lists distkv, blastradius, wiretap, orbital-queue, and logmesh, each with its public repository. The stack lists technologies used in those projects. The contact link is the GitHub profile. Biography and email stay empty. Telemetry on the page is live shell state: frame time, pointer, wheel angle, and draw progress.
 
 ## Run
 
@@ -24,6 +24,7 @@ npm run preview
 
 - `enter` opens the shell
 - `j` and `k`, drag, or scroll move the project wheel
+- `open distkv` or `open 1` selects a project; the project name also works on its own
 - `1`–`4` switch buffers: about, work, stack, contact
 - `/` focuses the terminal
 - `:` opens the command line

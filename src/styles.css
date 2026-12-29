@@ -367,8 +367,8 @@ body.is-keyed .key-pulse { animation: keyflash 0.18s linear; }
   position: absolute;
   left: 0;
   top: 0;
-  width: 108px;
-  padding: 0.28rem 0.38rem 0.32rem;
+  width: 124px;
+  padding: 0.22rem 0.34rem 0.28rem;
   border: 1px solid var(--line);
   background: color-mix(in srgb, var(--panel-2) 94%, transparent);
   color: var(--ink);
@@ -378,6 +378,51 @@ body.is-keyed .key-pulse { animation: keyflash 0.18s linear; }
   will-change: transform, opacity;
   backface-visibility: hidden;
 }
+.wheel-pick {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.repo-link {
+  color: var(--accent);
+  text-underline-offset: 0.14em;
+  overflow-wrap: anywhere;
+}
+.repo-link:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.wheel-card .repo-link {
+  display: inline-block;
+  margin-top: 0.12rem;
+  font-size: 0.64rem;
+}
+.project-brief {
+  padding: 0.28rem 0.55rem 0.4rem;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.project-brief .fields { margin: 0; }
+.project-brief .fields div {
+  grid-template-columns: 5.6rem 1fr;
+  padding: 0.12rem 0;
+  font-size: 0.68rem;
+}
+.project-brief .repo-link { font-size: 0.68rem; }
+.fields[hidden] { display: none; }
+.side-list button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.fields dd { overflow-wrap: anywhere; }
 
 .wheel-card.is-active {
   border-color: var(--accent);
@@ -394,7 +439,7 @@ body.is-keyed .key-pulse { animation: keyflash 0.18s linear; }
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.wheel-card strong { display: block; margin-top: 0.15rem; font-size: 0.72rem; font-weight: 500; }
+.wheel-card strong { display: block; margin-top: 0.12rem; font-size: 0.66rem; font-weight: 500; line-height: 1.2; overflow-wrap: anywhere; }
 .wheel-card span, .dim { color: var(--muted); font-size: 0.7rem; line-height: 1.4; }
 
 .schematic-body {
@@ -436,6 +481,7 @@ body.is-keyed .key-pulse { animation: keyflash 0.18s linear; }
 }
 .ed-line.is-cursor { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .ed-line .ln { color: var(--faint); text-align: right; }
+.ed-line code { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 
 .caret, .term-caret {
   display: inline-block;
@@ -447,10 +493,10 @@ body.is-keyed .key-pulse { animation: keyflash 0.18s linear; }
   animation: blink 1.05s steps(1) infinite;
 }
 
-.side-body { padding: 0.5rem 0.6rem 0.6rem; font-size: 0.72rem; line-height: 1.42; }
-.side-body p { margin: 0.12rem 0; }
-.side-list { display: grid; gap: 0.16rem; margin: 0.3rem 0 0.55rem; }
-.side-list span { color: var(--muted); }
+.side-body { padding: 0.4rem 0.55rem 0.45rem; font-size: 0.68rem; line-height: 1.32; }
+.side-body p { margin: 0.08rem 0; }
+.side-list { display: grid; gap: 0.1rem; margin: 0.2rem 0 0.4rem; }
+.side-list span { color: var(--muted); overflow-wrap: anywhere; }
 
 .term-out { flex: 1; padding: 0.42rem 0.58rem; font-size: 0.72rem; line-height: 1.45; }
 .term-line { margin: 0; white-space: pre-wrap; }
@@ -670,13 +716,13 @@ body[data-phase="draw"] .rig { grid-column: 1 / -1; }
 @media (max-width: 900px) {
   .desk {
     grid-template-columns: 1fr;
-    grid-template-rows: 7.1rem minmax(0, 1fr) 7.4rem minmax(108px, 0.5fr) 52px;
+    grid-template-rows: 7.4rem minmax(0, 1fr) 8.8rem minmax(88px, 0.38fr) 44px;
     gap: 0.32rem;
     padding: 0 0.45rem 0.25rem;
   }
   .wheel { grid-column: 1; grid-row: 1; }
-  .wheel-card { width: 104px; }
-  .wheel-card svg { height: 26px; }
+  .wheel-card { width: 112px; }
+  .wheel-card svg { height: 22px; }
   .wheel-readout { display: none; }
   .schematic { grid-column: 1; grid-row: 2; }
   .editor { display: flex; grid-column: 1; grid-row: 3; }
@@ -684,14 +730,18 @@ body[data-phase="draw"] .rig { grid-column: 1 / -1; }
   .terminal { grid-column: 1; grid-row: 4; }
   .rig { grid-column: 1; grid-row: 5; }
   .enter-dock { display: none; }
-  .schematic-body { grid-template-columns: 1fr 0.9fr; }
-  .plot canvas { min-height: 72px; }
+  .schematic-body { grid-template-columns: 1fr 0.95fr; }
+  .project-brief .fields div { grid-template-columns: 4.6rem 1fr; font-size: 0.62rem; }
+  .plot canvas { min-height: 64px; }
   .plot figcaption { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .telemetry { overflow: hidden; }
+  .telemetry { overflow: auto; }
   .telemetry dl div { padding: 0.1rem 0; font-size: 0.62rem; }
-  #wave { height: 28px; }
+  .telemetry dl div:nth-child(n+5) { display: none; }
+  #wave { height: 22px; }
   .telemetry .fields,
-  .telemetry .slot-kicker:last-of-type { display: none; }
+  .telemetry .slot-kicker { display: none; }
+  .project-brief { padding: 0.16rem 0.45rem 0.22rem; }
+  .project-brief .fields div { padding: 0.06rem 0; }
   .editor-body { font-size: 0.64rem; }
   .xray {
     left: auto;

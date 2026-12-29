@@ -5,6 +5,7 @@ import { mountRig } from "./rig.js";
 import { createSchematic } from "./schematic.js";
 import { createFx, createWheelFx, drawSpark, traceCad } from "./fx.js";
 import { createSound } from "./sound.js";
+import { PROJECTS, PROFILE, STACK as PROJECT_STACK, findProject } from "./projects.js";
 
 const THEMES = [
   { id: "ink", swatches: ["#07090c", "#0c1016", "#8fd0c8", "#9bb7ff", "#c6e2a8"] },
@@ -27,20 +28,8 @@ const LAYERS = [
   ["z5", "status"],
 ];
 
-const SLOTS = [
-  { id: "01", mark: "grid" },
-  { id: "02", mark: "nodes" },
-  { id: "03", mark: "pipe" },
-  { id: "04", mark: "orbit" },
-  { id: "05", mark: "mesh" },
-];
-
-const STACK = [
-  { id: "01", label: "Stack slot", field: "language" },
-  { id: "02", label: "Stack slot", field: "tool" },
-  { id: "03", label: "Stack slot", field: "platform" },
-  { id: "04", label: "Stack slot", field: "practice" },
-];
+const SLOTS = PROJECTS;
+const STACK = PROJECT_STACK;
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 if (reducedMotion) document.body.classList.add("reduce-motion");
@@ -58,9 +47,11 @@ const wheelReadout = document.getElementById("wheel-readout");
 const wheelTicks = document.getElementById("wheel-ticks");
 const schematicPanel = document.getElementById("schematic-panel");
 const schematicTitle = document.getElementById("schematic-title");
+const schematicMode = document.getElementById("schematic-mode");
 const plotCaption = document.getElementById("plot-caption");
 const telemetry = document.getElementById("telemetry");
 const paneFields = document.getElementById("pane-fields");
+const projectBrief = document.getElementById("project-brief");
 const termOut = document.getElementById("term-out");
 const termForm = document.getElementById("term-form");
 const termIn = document.getElementById("term-in");
@@ -154,6 +145,25 @@ function markSvg(kind) {
   return `<svg viewBox="0 0 120 62" aria-hidden="true">${markShapes(kind)}</svg>`;
 }
 
+function linkify(html) {
+  const urls = [...PROJECTS.map((project) => project.repo), PROFILE].sort((a, b) => b.length - a.length);
+  const pattern = new RegExp(urls.map((url) => url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
+  return html.replace(/(<[^>]+>)|([^<]+)/g, (chunk, tag, text) => {
+    if (tag || !text) return chunk;
+    return text.replace(pattern, (url) => `<a class="repo-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`);
+  });
+}
+
+function repoAnchor(project) {
+  const link = document.createElement("a");
+  link.className = "repo-link";
+  link.href = project.repo || project;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = (project.repo || project).replace("https://", "");
+  return link;
+}
+
 function fullBuffer() {
   const slot = SLOTS[state.slot];
   if (state.buffer === "intro") {
@@ -172,8 +182,8 @@ function fullBuffer() {
       "  return compose(layers)",
       "}",
       "",
-      "// about, work, stack, and contact stay unfilled",
-      "// until the real entries are added.",
+      "// work: distkv, blastradius, wiretap,",
+      "// orbital-queue, logmesh.",
       "",
       "enter  opens the shell",
       ":theme opens the colorscheme picker",
@@ -193,33 +203,33 @@ function fullBuffer() {
   }
   if (state.buffer === "work") {
     return [
-      `// work/${slot.id}.sodium`,
-      `slot ${slot.id}`,
-      "state     unfilled",
-      "name      —",
-      "role      —",
-      "outcome   —",
+      `// work/${slot.name}.sodium`,
+      `const repo = "${slot.repo}"`,
+      `const name = "${slot.name}"`,
       "",
-      "// Placeholder slot. No project is listed yet.",
-      "// Counts stay empty until real figures exist.",
+      `// ${slot.summary}`,
+      "",
+      ...slot.highlights.map((item) => `// ${item}`),
+      "",
+      `// stack: ${slot.stack.join(", ")}`,
+      "",
+      ...slot.snippet,
     ];
   }
   if (state.buffer === "stack") {
     return [
       "// stack.sodium",
-      ...STACK.map((item) => `${item.id}  ${item.label}  ${item.field}  —`),
+      ...STACK.map((item) => `${item.name}  ${item.used}`),
       "",
-      "// Skills are not filled in.",
+      "// Technologies used in the listed projects.",
     ];
   }
   return [
     "// contact.sodium",
-    "// Contact slot",
     "email   —",
-    "link    —",
-    "note    —",
+    `link    ${PROFILE}`,
     "",
-    "// Contact details are not on this site yet.",
+    "// Biography and email are not on this site.",
   ];
 }
 
@@ -252,10 +262,10 @@ function renderEditor() {
         body = `${paint(line.slice(0, state.column))}<span class="caret" aria-hidden="true"></span>${line.slice(state.column) ? escapeHtml(line.slice(state.column)) : ""}`;
         if (!line) body = '<span class="caret" aria-hidden="true"></span>';
       }
-      return `<div class="ed-line${i === state.cursor ? " is-cursor" : ""}"><span class="ln">${String(i + 1).padStart(2, "0")}</span><code>${body}</code></div>`;
+      return `<div class="ed-line${i === state.cursor ? " is-cursor" : ""}"><span class="ln">${String(i + 1).padStart(2, "0")}</span><code>${linkify(body)}</code></div>`;
     })
     .join("");
-  const file = state.buffer === "intro" ? "shell.sodium" : state.buffer === "work" ? `work/${SLOTS[state.slot].id}.sodium` : `${state.buffer}.sodium`;
+  const file = state.buffer === "intro" ? "shell.sodium" : state.buffer === "work" ? `work/${SLOTS[state.slot].name}.sodium` : `${state.buffer}.sodium`;
   editorFile.textContent = file;
   editorPath.textContent = `~/sodium/${file}`;
   editorPos.textContent = `${state.cursor + 1}:${state.column + 1}`;
@@ -278,7 +288,7 @@ function placeWheel() {
   if (wheelTrack.childElementCount !== SLOTS.length) {
     wheelTrack.innerHTML = SLOTS.map(
       (slot, index) =>
-        `<button class="wheel-card" type="button" data-slot="${index}">${markSvg(slot.mark)}<small>slot ${slot.id}</small><strong>unfilled</strong><span>placeholder</span></button>`
+        `<div class="wheel-card" data-slot="${index}"><button class="wheel-pick" type="button" data-slot="${index}" aria-label="Open ${slot.name}. ${slot.summary}">${markSvg(slot.mark)}<small>${slot.id}</small><strong>${slot.name}</strong></button><a class="repo-link" href="${slot.repo}" target="_blank" rel="noopener noreferrer" aria-label="${slot.name} repository">repo</a></div>`
     ).join("");
   }
   [...wheelTrack.children].forEach((card, index) => {
@@ -385,17 +395,22 @@ function drawGuides() {
 
 function renderPane(drawInfo) {
   const slot = SLOTS[state.slot];
-  schematicTitle.textContent = `drawing · slot ${slot.id}`;
-  paneFields.innerHTML = [
-    ["name", "—"],
-    ["role", "—"],
-    ["outcome", "—"],
-    ["links", "—"],
+  schematicTitle.textContent = `drawing · ${slot.name}`;
+  if (schematicMode) schematicMode.textContent = slot.name;
+  const repoLink = `<a class="repo-link" href="${slot.repo}" target="_blank" rel="noopener noreferrer">${slot.repo.replace("https://", "")}</a>`;
+  const fields = [
+    ["name", slot.name],
+    ["about", slot.summary],
+    ["highlights", slot.highlights.join(" · ")],
+    ["stack", slot.stack.join(", ")],
+    ["repo", repoLink],
   ]
     .map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`)
     .join("");
+  paneFields.innerHTML = fields;
+  if (projectBrief) projectBrief.innerHTML = `<dl class="fields">${fields}</dl>`;
   const info = drawInfo || lastDraw;
-  plotCaption.textContent = `${info.label} · slot ${slot.id} · unfilled`;
+  plotCaption.textContent = `${info.label} · ${slot.name}`;
   telemetry.innerHTML = [
     ["frame", `${state.frameMs.toFixed(1)} ms`],
     ["rate", `${state.fps} /s`],
@@ -404,30 +419,27 @@ function renderPane(drawInfo) {
     ["grow", `${Math.round(info.grow * 100)}%`],
     ["edges", String(info.edges)],
     ["nodes", String(info.nodes)],
-    ["slot", `${slot.id} unfilled`],
+    ["slot", slot.name],
   ]
     .map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`)
     .join("");
-  stSlot.textContent = `slot ${slot.id} · unfilled`;
-  wheelReadout.textContent = `slot ${slot.id} · unfilled`;
+  stSlot.textContent = slot.name;
+  wheelReadout.textContent = slot.name;
 }
 
 function renderSide() {
-  const slot = SLOTS[state.slot];
   sideBody.innerHTML = `
     <p class="slot-kicker">About slot</p>
     <p>Jerald</p>
     <p>Software engineer</p>
     <p class="dim">Introduction unfilled. Placeholder, not a biography.</p>
-    <p class="slot-kicker">Buffers</p>
+    <p class="slot-kicker">Projects</p>
     <div class="side-list">
-      <span>01 about · unfilled</span>
-      <span>02 work · slot ${slot.id}</span>
-      <span>03 stack · unfilled</span>
-      <span>04 contact · unfilled</span>
+      ${SLOTS.map((project) => `<span><button type="button" data-slot="${SLOTS.indexOf(project)}">${project.id} ${project.name}</button> <a class="repo-link" href="${project.repo}" target="_blank" rel="noopener noreferrer">repo</a></span>`).join("")}
     </div>
-    <p class="slot-kicker">Contact slot</p>
-    <p class="dim">email — · link — · note —</p>
+    <p class="slot-kicker">Contact</p>
+    <p class="dim">email —</p>
+    <p><a class="repo-link" href="${PROFILE}" target="_blank" rel="noopener noreferrer">github.com/Realgee0309</a></p>
   `;
 }
 
@@ -538,8 +550,8 @@ function retypeSlot() {
   return enqueueTerm(async () => {
     termMode.textContent = "RUN";
     stTerm.textContent = "terminal typing";
-    await typeLine(`${PROMPT} open ${slot.id}`, "is-cmd");
-    printLine(`slot ${slot.id} · unfilled placeholder`, "is-dim");
+    await typeLine(`${PROMPT} open ${slot.name}`, "is-cmd");
+    printProject(slot);
     termMode.textContent = "READY";
     stTerm.textContent = "terminal ready";
   });
@@ -602,6 +614,18 @@ function printLine(text, kind = "") {
   termOut.scrollTop = termOut.scrollHeight;
 }
 
+function printProject(project) {
+  printLine(project.name);
+  printLine(project.summary, "is-dim");
+  printLine(project.highlights.join(" · "), "is-dim");
+  printLine(project.stack.join(", "), "is-dim");
+  const line = document.createElement("p");
+  line.className = "term-line";
+  line.append(repoAnchor(project));
+  termOut.append(line);
+  termOut.scrollTop = termOut.scrollHeight;
+}
+
 function wait(ms) {
   return new Promise((resolve) => window.setTimeout(resolve, reducedMotion ? 0 : ms));
 }
@@ -646,10 +670,10 @@ async function bootTerminal() {
     printLine("Software engineer", "is-dim");
     await wait(120);
     await typeLine(`${PROMPT} ls`, "is-cmd");
-    SLOTS.forEach((slot) => printLine(`${slot.id}  unfilled`, "is-dim"));
+    SLOTS.forEach((slot) => printLine(`${slot.id}  ${slot.name}`, "is-dim"));
     await wait(120);
     await typeLine(`${PROMPT} open work`, "is-cmd");
-    printLine("Slots are unfilled placeholders. Type help.", "is-dim");
+    printProject(SLOTS[state.slot]);
     termMode.textContent = "READY";
     stTerm.textContent = "terminal ready";
     setHud("still");
@@ -660,12 +684,12 @@ function helpLines() {
   return [
     "help              list these commands",
     "whoami            name the owner of this shell",
-    "ls                list unfilled slots",
+    "ls                list the projects",
     "about             open the about buffer",
     "work              open selected work",
     "stack             open the stack buffer",
     "contact           open contact",
-    "open <slot>       select a project slot",
+    "open <slot|name>  select a project",
     "theme <name>      ink, phosphor, amber, blueprint, vellum",
     "xray              toggle the layer inspector",
     "sound [on|off]    toggle tactile sound",
@@ -711,27 +735,42 @@ async function runCommand(input) {
   }
   if (name === "whoami") {
     printLine("Jerald");
-    printLine("Software engineer. Portfolio entries are placeholders until they are added.", "is-dim");
+    printLine("Software engineer.", "is-dim");
     return;
   }
   if (name === "ls") {
-    SLOTS.forEach((slot) => printLine(`${slot.id}  unfilled  placeholder`));
+    SLOTS.forEach((slot) => {
+      printLine(`${slot.id}  ${slot.name}`);
+      printLine(slot.summary, "is-dim");
+      printLine(slot.highlights.join(" · "), "is-dim");
+      printLine(slot.stack.join(", "), "is-dim");
+      const line = document.createElement("p");
+      line.className = "term-line";
+      line.append(repoAnchor(slot));
+      termOut.append(line);
+    });
     return;
   }
   if (name === "about" || name === "work" || name === "stack" || name === "contact") {
     setBuffer(name);
     printLine(`Opening ${name}.`);
+    if (name === "contact") {
+      const line = document.createElement("p");
+      line.className = "term-line";
+      line.append(repoAnchor(PROFILE));
+      termOut.append(line);
+    }
     return;
   }
-  if (name === "open") {
-    const token = arg.replace(/^slot\s+/, "");
-    const index = token === "work" ? state.slot : Number(token) - 1;
-    if (token !== "work" && (!Number.isInteger(index) || index < 0 || index >= SLOTS.length)) {
-      printLine("Name a slot from 1 to 5.", "is-dim");
+  if (name === "open" || findProject(name) >= 0) {
+    const token = name === "open" ? arg : name;
+    const index = token === "work" || token === "" ? state.slot : findProject(token);
+    if (index < 0) {
+      printLine("Name a project, or a slot from 1 to 5.", "is-dim");
       return;
     }
     setSlot(index, false);
-    printLine(`Slot ${SLOTS[state.slot].id} is an unfilled placeholder.`);
+    printProject(SLOTS[state.slot]);
     return;
   }
   if (name === "theme") {
@@ -781,8 +820,11 @@ async function runCommand(input) {
 function complete(input) {
   const parts = input.trimStart().split(/\s+/);
   if (parts.length <= 1) {
-    const hits = COMMANDS.filter((cmd) => cmd.startsWith((parts[0] || "").toLowerCase()));
+    const prefix = (parts[0] || "").toLowerCase();
+    const hits = COMMANDS.filter((cmd) => cmd.startsWith(prefix));
     if (hits.length === 1) return `${hits[0]} `;
+    const projects = SLOTS.map((slot) => slot.name).filter((name) => name.startsWith(prefix));
+    if (prefix && projects.length === 1) return projects[0];
     return input;
   }
   if (parts[0] === "theme") {
@@ -790,7 +832,7 @@ function complete(input) {
     if (hits.length === 1) return `theme ${hits[0]}`;
   }
   if (parts[0] === "open") {
-    const hits = ["1", "2", "3", "4", "5", "work"].filter((slot) => slot.startsWith(parts[1] || ""));
+    const hits = ["1", "2", "3", "4", "5", "work", ...SLOTS.map((slot) => slot.name)].filter((slot) => slot.startsWith((parts[1] || "").toLowerCase()));
     if (hits.length === 1) return `open ${hits[0]}`;
   }
   if (parts[0] === "sound") {
@@ -888,12 +930,20 @@ themeList.addEventListener("click", (event) => {
 });
 
 wheelTrack.addEventListener("click", (event) => {
+  if (event.target.closest("a")) return;
   const card = event.target.closest("[data-slot]");
   if (!card) return;
   setSlot(Number(card.dataset.slot), state.phase === "shell");
 });
 
+sideBody.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-slot]");
+  if (!button) return;
+  setSlot(Number(button.dataset.slot), state.phase === "shell");
+});
+
 wheel.addEventListener("pointerdown", (event) => {
+  if (event.target.closest("a")) return;
   wheelMotion.dragging = true;
   wheelMotion.lastY = event.clientY;
   wheelMotion.lastX = event.clientX;
