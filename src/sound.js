@@ -148,6 +148,26 @@ export function createSound(options = {}) {
     tone({ freq: 640, endFreq: 420, dur: 0.1, gain: 0.016, type: "triangle", delay: 0.04 });
   }
 
+  function ripple() {
+    tone({ freq: 240, endFreq: 520, dur: 0.16, gain: 0.02, type: "sine" });
+  }
+
+  function zoom() {
+    tone({ freq: 180, endFreq: 420, dur: 0.14, gain: 0.022, type: "triangle" });
+  }
+
+  function pulse() {
+    tone({ freq: 740, endFreq: 420, dur: 0.08, gain: 0.016, type: "sine" });
+  }
+
+  function rewind() {
+    tone({ freq: 520, endFreq: 260, dur: 0.1, gain: 0.018, type: "triangle" });
+  }
+
+  function desk() {
+    tone({ freq: 140, endFreq: 280, dur: 0.18, gain: 0.02, type: "sine" });
+  }
+
   return {
     unlock,
     setEnabled,
@@ -161,5 +181,10 @@ export function createSound(options = {}) {
     fault,
     restore,
     explode,
+    ripple,
+    zoom,
+    pulse,
+    rewind,
+    desk,
   };
 }

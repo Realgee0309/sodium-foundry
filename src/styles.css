@@ -138,13 +138,13 @@ input {
   gap: 3vw;
   padding: 3.6rem 2.2vw 2.2rem;
   opacity: 0.22;
-  transform: translate3d(calc(var(--px) * -0.35), calc(var(--py) * -0.28), 0);
+  transform: translate3d(calc(var(--px) * -0.35 + var(--bend-x, 0px)), calc(var(--py) * -0.28 + var(--bend-y, 0px)), 0) skewY(var(--bend-skew, 0deg));
 }
 
 .wall-depth {
   padding: 5.5rem 7vw;
   opacity: 0.09;
-  transform: translate3d(calc(var(--px) * -0.7), calc(var(--py) * -0.55), 0);
+  transform: translate3d(calc(var(--px) * -0.7 + var(--bend-x, 0px) * 1.4), calc(var(--py) * -0.55 + var(--bend-y, 0px)), 0) skewY(calc(var(--bend-skew, 0deg) * 1.3));
 }
 
 .wall-col { animation: drift 38s linear infinite; }
@@ -186,6 +186,27 @@ input {
 
 .theme-wash { z-index: 30; background: var(--accent); opacity: 0; }
 body.is-theming .theme-wash { animation: wash 0.6s var(--ease); }
+.theme-ripple, .spotlight, .pulses {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.theme-ripple { z-index: 34; }
+.theme-ripple[hidden] { display: none; }
+.spotlight {
+  z-index: 17;
+  background: radial-gradient(420px circle at var(--sx, 50%) var(--sy, 40%), color-mix(in srgb, var(--accent) 28%, transparent), transparent 70%);
+  mix-blend-mode: screen;
+}
+.pulses { z-index: 19; }
+.pulse-path { fill: none; stroke: var(--accent); stroke-width: 2.4; opacity: 0.9; stroke-dasharray: 8 10; }
+.pulse-dot { fill: var(--accent); filter: drop-shadow(0 0 6px var(--accent)); }
+.window.is-lit, .wheel.is-lit {
+  box-shadow: 0 18px 36px var(--shadow), 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent), 0 0 34px color-mix(in srgb, var(--accent) 32%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
 
 .key-pulse {
   z-index: 28;
@@ -782,8 +803,153 @@ body.is-xray .guides, body.is-xray .cad { opacity: 0.25; }
 body[data-phase="intro"] .wheel,
 body[data-phase="intro"] .schematic,
 body[data-phase="intro"] .side,
-body[data-phase="intro"] .guides {
+body[data-phase="intro"] .guides,
+body[data-phase="desk"] .desk,
+body[data-phase="desk"] .chrome,
+body[data-phase="desk"] .status,
+body[data-phase="desk"] .enter-dock {
   display: none;
+}
+
+.desk-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: #05070a;
+}
+.desk-intro[hidden] { display: none; }
+.desk-intro canvas, .desk-fallback { width: 100%; height: 100%; }
+.desk-intro canvas { display: block; }
+.desk-intro canvas[hidden] { display: none; }
+.desk-fallback { position: absolute; inset: 0; }
+.desk-skip { position: absolute; right: 1rem; top: 1rem; z-index: 2; }
+.desk-fallback {
+  display: grid;
+  place-items: center;
+  perspective: 1100px;
+  background:
+    radial-gradient(ellipse at 50% 78%, rgba(40, 48, 42, 0.55), transparent 42%),
+    linear-gradient(#07090c, #05070a 62%, #0a0d10);
+}
+.desk-fallback[hidden] { display: none; }
+.desk-room {
+  position: relative;
+  width: min(520px, 86vw);
+  height: min(420px, 62vh);
+  transform-style: preserve-3d;
+  transform: rotateX(12deg);
+}
+.desk-lamp {
+  position: absolute;
+  right: 8%;
+  top: 18%;
+  width: 18px;
+  height: 72px;
+  background: #3a3124;
+  box-shadow: 0 -18px 0 10px #c9a15a, 0 0 40px rgba(201, 161, 90, 0.35);
+}
+.desk-monitor {
+  position: absolute;
+  left: 50%;
+  top: 8%;
+  width: min(340px, 68vw);
+  height: min(200px, 28vh);
+  margin-left: calc(min(340px, 68vw) / -2);
+  border: 12px solid #1c242e;
+  background: #0c1618;
+  color: #8fd0c8;
+  display: grid;
+  place-items: center;
+  letter-spacing: 0.18em;
+  box-shadow: 0 24px 50px rgba(0, 0, 0, 0.5), inset 0 0 40px rgba(143, 208, 200, 0.12);
+}
+.desk-stand {
+  position: absolute;
+  left: 50%;
+  top: calc(8% + min(200px, 28vh));
+  width: 18px;
+  height: 36px;
+  margin-left: -9px;
+  background: #1a222c;
+}
+.desk-top {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 18%;
+  height: 18px;
+  background: linear-gradient(#3a2c22, #241c16);
+  transform: perspective(600px) rotateX(62deg);
+  box-shadow: 0 18px 0 #16110e;
+}
+.desk-keys {
+  position: absolute;
+  left: 50%;
+  bottom: 22%;
+  width: min(240px, 46vw);
+  height: 34px;
+  margin-left: calc(min(240px, 46vw) / -2);
+  background:
+    repeating-linear-gradient(90deg, #2a333c 0 10px, #1a222a 10px 14px),
+    #151c24;
+  border-radius: 3px;
+  box-shadow: 0 8px 0 #0c1014;
+}
+.desk-intro.is-push .desk-room { transform: rotateX(0deg) scale(2.6); transition: transform 0.75s var(--ease); }
+.desk-intro.is-push .desk-monitor { box-shadow: 0 0 0 40vmax #0c1618; }
+
+.zoom-stage {
+  position: fixed;
+  inset: 3.1rem 0.7rem 2.4rem;
+  z-index: 27;
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--panel) 96%, transparent);
+  border: 1px solid var(--accent);
+  overflow: auto;
+  touch-action: pan-y;
+}
+.zoom-stage[hidden] { display: none; }
+.zoom-bar { display: flex; justify-content: space-between; align-items: center; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); }
+.zoom-bar p, .zoom-title, .zoom-detail { margin: 0; }
+.zoom-diagram { padding: 0.6rem; min-height: 0; overflow: auto; }
+.zoom-diagram svg { width: 100%; min-width: 640px; height: auto; display: block; }
+.zoom-node rect { fill: color-mix(in srgb, var(--panel-2) 90%, transparent); stroke: var(--accent); }
+.zoom-node text { fill: var(--ink); font-size: 22px; font-family: var(--mono); }
+.zoom-diagram.is-compact .zoom-node text { font-size: 16px; }
+.zoom-node.is-active rect { fill: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
+.zoom-diagram path { fill: none; stroke: var(--line); stroke-width: 2; }
+.zoom-diagram path.is-active { stroke: var(--accent); }
+.zoom-node.is-unfolding { animation: unfold 0.55s var(--ease) both; animation-delay: calc(var(--i) * 45ms); }
+.zoom-diagram path.is-unfolding { stroke-dasharray: 420; animation: draw 0.7s var(--ease) both; animation-delay: calc(var(--i) * 40ms); }
+.zoom-detail { margin-top: 0.4rem; color: var(--muted); font-size: 0.72rem; }
+body.is-zooming .desk { transition: transform 0.42s var(--ease), filter 0.42s var(--ease); transform: scale(1.06); transform-origin: 42% 38%; filter: brightness(0.72); }
+body.is-zooming .schematic { transition: transform 0.42s var(--ease); transform: scale(1.12); z-index: 4; }
+.zoom-stage { animation: zoom-in 0.38s var(--ease) both; }
+@keyframes zoom-in {
+  from { opacity: 0; transform: scale(0.86); }
+  to { opacity: 1; transform: none; }
+}
+
+.rewind-bar {
+  position: fixed;
+  left: 0.7rem;
+  right: 0.7rem;
+  bottom: 2.3rem;
+  z-index: 29;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.55rem;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  font-size: 0.68rem;
+}
+.rewind-bar[hidden] { display: none; }
+.rewind-bar input { flex: 1; }
+@keyframes unfold {
+  from { opacity: 0; transform: translateY(10px) scale(0.92); }
+  to { opacity: 1; transform: none; }
 }
 
 body[data-phase="intro"] .desk {
@@ -886,6 +1052,23 @@ body[data-phase="draw"] .rig { grid-column: 1 / -1; }
   body.is-xray .terminal { transform: translateY(20px); }
   body.is-xray .status { transform: translateY(8px); }
   .demo-root { inset: 2.8rem 0.35rem 2.1rem; }
+  .zoom-stage { inset: 2.8rem 0.35rem 2.2rem; }
+  .spotlight { background: radial-gradient(220px circle at var(--sx, 50%) var(--sy, 40%), color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%); }
+  .zoom-diagram svg { min-width: 0; }
+  body.is-zooming .desk { transform: none; filter: none; }
+  .desk-room { width: min(340px, 92vw); height: min(460px, 72vh); }
+  .desk-monitor {
+    width: min(270px, 78vw);
+    height: 150px;
+    margin-left: calc(min(270px, 78vw) / -2);
+  }
+  .desk-stand { top: calc(8% + 150px); }
+  .desk-keys { width: min(190px, 58vw); margin-left: calc(min(190px, 58vw) / -2); }
+  .rewind-bar { left: 0.35rem; right: 0.35rem; bottom: 2.15rem; flex-wrap: wrap; }
+  #zoom-btn, #rewind-btn, #xray-btn, #theme-btn { padding: 0.18rem 0.32rem; font-size: 0.62rem; }
+  .chrome { padding: 0 0.4rem; gap: 0.3rem; }
+  .chrome-end { gap: 0.25rem; flex-wrap: nowrap; }
+  .mark { font-size: 0.68rem; }
   .demo-row { font-size: 0.6rem; }
   .editor-body { font-size: 0.64rem; }
   .xray {
@@ -934,7 +1117,7 @@ body.reduce-motion.is-xray .desk {
     transition: none !important;
   }
   .caret, .term-caret { opacity: 1; }
-  .beam, .fx, .wheel-fx, .reticle { display: none; }
+  .beam, .fx, .wheel-fx, .reticle, .spotlight, .theme-ripple, .pulses, .desk-intro { display: none; }
 }
 
 body.reduce-motion .wall-col,

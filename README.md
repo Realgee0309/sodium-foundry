@@ -22,6 +22,7 @@ npm run preview
 
 ## Controls
 
+- the page opens on a short 3D desk; `skip`, `enter`, or Esc continues to the existing intro, and `enter` then opens the shell
 - `enter` opens the shell
 - `j` and `k`, drag, or scroll move the project wheel
 - `open distkv` or `open 1` selects a project; the project name also works on its own
@@ -30,13 +31,17 @@ npm run preview
 - `:` opens the command line
 - `x` toggles the exploded layer view
 - click the drawing, or focus it and press enter, to run that slot's interaction
+- double-click the drawing or a wheel card, focus a wheel card and press enter, use `zoom`, or the zoom control to open the project architecture; Esc or `back` returns
+- `rewind` or the rewind control scrubs recent interactions, then returns to the live state
 - `demo` opens the logmesh viewer
 - `:theme` opens the colorscheme picker
 - `m` toggles sound when the terminal is not focused
 
 Themes: `ink`, `phosphor`, `amber`, `blueprint`, `vellum`.
 
-Terminal commands: `help`, `whoami`, `ls`, `about`, `work`, `stack`, `contact`, `open`, `theme`, `xray`, `sound`, `layers`, `interact`, `put`, `get`, `del`, `cluster`, `kill`, `restore`, `send`, `latency`, `drop`, `stats`, `replay`, `demo`, `history`, `clear`.
+Terminal commands: `help`, `whoami`, `ls`, `about`, `work`, `stack`, `contact`, `open`, `theme`, `xray`, `sound`, `layers`, `interact`, `put`, `get`, `del`, `cluster`, `kill`, `restore`, `send`, `latency`, `drop`, `stats`, `replay`, `demo`, `zoom`, `back`, `rewind`, `history`, `clear`.
+
+Theme changes spread from the click, or from the center when chosen from the keyboard or terminal. The wheel carries momentum and snaps into place. Reduced motion skips the desk fly-in, the liquid theme reveal, and the replay timing.
 
 `put`, `get`, `del`, `cluster`, `kill`, and `restore` drive a simulated distkv cluster with sample data. `send`, `latency`, `drop`, `stats`, and `replay` drive a simulated wiretap. Those readouts are labeled as simulations, not measurements of the projects.
 

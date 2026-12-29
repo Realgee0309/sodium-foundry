@@ -17,8 +17,22 @@
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
-  <body data-theme="ink" data-phase="intro" data-mode="insert" data-hud="still">
+  <body data-theme="ink" data-phase="desk" data-mode="insert" data-hud="still">
     <a class="skip" href="#terminal">Skip to the terminal</a>
+
+    <div class="desk-intro" id="desk-intro">
+      <canvas id="desk-gl" aria-hidden="true"></canvas>
+      <div class="desk-fallback" hidden>
+        <div class="desk-room">
+          <div class="desk-lamp" aria-hidden="true"></div>
+          <div class="desk-monitor"><span>SODIUM</span></div>
+          <div class="desk-stand" aria-hidden="true"></div>
+          <div class="desk-top" aria-hidden="true"></div>
+          <div class="desk-keys" aria-hidden="true"></div>
+        </div>
+      </div>
+      <button class="chrome-btn desk-skip" data-desk="skip" type="button">skip</button>
+    </div>
 
     <div class="wall" id="wall" data-layer-name="wall" aria-hidden="true"></div>
     <div class="wall-depth" id="wall-depth" aria-hidden="true"></div>
@@ -26,6 +40,9 @@
     <div class="scan" aria-hidden="true"></div>
     <div class="beam" aria-hidden="true"></div>
     <div class="theme-wash" id="theme-wash" aria-hidden="true"></div>
+    <canvas class="theme-ripple" id="theme-ripple" hidden aria-hidden="true"></canvas>
+    <div class="spotlight" id="spotlight" aria-hidden="true"></div>
+    <svg class="pulses" id="pulses" aria-hidden="true"></svg>
     <div class="key-pulse" id="key-pulse" aria-hidden="true"></div>
     <canvas class="fx" id="fx" aria-hidden="true"></canvas>
     <svg class="cad" id="cad" aria-hidden="true"></svg>
@@ -40,6 +57,8 @@
       </a>
       <p class="chrome-note">Jerald · software engineer</p>
       <div class="chrome-end">
+        <button class="chrome-btn" id="zoom-btn" type="button">zoom</button>
+        <button class="chrome-btn" id="rewind-btn" type="button">rewind</button>
         <button class="chrome-btn" id="xray-btn" type="button" aria-pressed="false">x-ray</button>
         <button class="chrome-btn" id="theme-btn" type="button" aria-haspopup="dialog">:theme</button>
       </div>
@@ -142,6 +161,22 @@
     </form>
 
     <div class="demo-root" id="demo-root" hidden></div>
+
+    <div class="zoom-stage" id="zoom-stage" hidden>
+      <div class="zoom-bar">
+        <p id="zoom-label">architecture</p>
+        <button class="chrome-btn" id="zoom-back" type="button">back</button>
+      </div>
+      <div class="zoom-diagram" id="zoom-diagram"></div>
+    </div>
+
+    <div class="rewind-bar" id="rewind-bar" hidden>
+      <p>rewind</p>
+      <input id="rewind-scrub" type="range" min="0" max="0" value="0" aria-label="Scrub recent interactions" />
+      <button class="chrome-btn" id="rewind-play" type="button">play</button>
+      <button class="chrome-btn" id="rewind-live" type="button">live</button>
+      <span id="rewind-label">live</span>
+    </div>
 
     <aside class="xray" id="xray" hidden>
       <p class="slot-kicker">layer inspector</p>

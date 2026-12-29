@@ -271,14 +271,14 @@ export function createSchematic(canvas, wave, options) {
     return { w, h, dpr, cssW: rect.width, cssH: rect.height };
   }
 
-  function setSlot(slot) {
+  function setSlot(slot, immediate = false) {
     const next = ((slot % PADDED.length) + PADDED.length) % PADDED.length;
     if (next === state.slot && state.morph >= 1) return;
     state.from = state.slot;
     state.slot = next;
     state.focus = next === 3 ? PADDED[next].workers?.[0] ?? 0 : 0;
     state.note = "";
-    if (options.reduced) {
+    if (options.reduced || immediate) {
       state.morph = 1;
       state.grow = 1;
       state.shown = PADDED[next].pts.map((point) => point.slice());

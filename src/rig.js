@@ -58,6 +58,7 @@ export function mountRig(svg) {
     if (!node) return;
     const box = node.getBoundingClientRect();
     const svgBox = svg.getBoundingClientRect();
+    if (!svgBox.width || !svgBox.height) return;
     const x = ((box.left + box.width / 2 - svgBox.left) / svgBox.width) * 460;
     const y = ((box.top + box.height / 2 - svgBox.top) / svgBox.height) * 118;
     if (side === "l") {

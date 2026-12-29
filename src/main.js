@@ -7,6 +7,9 @@ import { createFx, createWheelFx, drawSpark, traceCad } from "./fx.js";
 import { createSound } from "./sound.js";
 import { PROJECTS, PROFILE, STACK as PROJECT_STACK, findProject } from "./projects.js";
 import { createSims } from "./sims.js";
+import { createMotion, createTimeline } from "./motion.js";
+import { renderDiagram } from "./architecture.js";
+import { mountDeskIntro } from "./desk3d.js";
 
 const THEMES = [
   { id: "ink", swatches: ["#07090c", "#0c1016", "#8fd0c8", "#9bb7ff", "#c6e2a8"] },
@@ -17,7 +20,7 @@ const THEMES = [
 ];
 const THEME_IDS = THEMES.map((theme) => theme.id);
 const BUFFERS = ["about", "work", "stack", "contact"];
-const COMMANDS = ["help", "whoami", "ls", "about", "work", "stack", "contact", "open", "theme", "xray", "sound", "layers", "history", "clear", "interact", "put", "get", "del", "cluster", "kill", "restore", "send", "latency", "drop", "stats", "replay", "demo"];
+const COMMANDS = ["help", "whoami", "ls", "about", "work", "stack", "contact", "open", "theme", "xray", "sound", "layers", "history", "clear", "interact", "put", "get", "del", "cluster", "kill", "restore", "send", "latency", "drop", "stats", "replay", "demo", "zoom", "back", "rewind"];
 const PROMPT = "jerald@sodium:~$";
 const LAYERS = [
   ["z0", "wall"],
@@ -34,6 +37,15 @@ const STACK = PROJECT_STACK;
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 if (reducedMotion) document.body.classList.add("reduce-motion");
+const lowPower = reducedMotion
+  || window.innerWidth < 900
+  || (navigator.hardwareConcurrency || 8) <= 2
+  || (typeof navigator.deviceMemory === "number" && navigator.deviceMemory <= 2);
+const motion = createMotion({ reduced: reducedMotion, light: lowPower });
+const timeline = createTimeline(lowPower ? 20 : 36);
+let themeOrigin = null;
+let deskIntro = null;
+let rewindPlay = 0;
 
 const wall = document.getElementById("wall");
 const wallDepth = document.getElementById("wall-depth");
@@ -88,7 +100,7 @@ const stClock = document.getElementById("st-clock");
 const spark = document.getElementById("spark");
 
 const state = {
-  phase: "intro",
+  phase: reducedMotion ? "intro" : "desk",
   buffer: "intro",
   slot: 0,
   theme: "ink",
@@ -101,6 +113,8 @@ const state = {
   historyIndex: 0,
   started: Date.now(),
   xray: false,
+  zoom: false,
+  rewind: false,
   sound: false,
   pointer: { x: 0.5, y: 0.5 },
   lastPointer: 0,
@@ -112,7 +126,7 @@ const state = {
   activity: 0.15,
 };
 
-const wheelMotion = { current: 0, target: 0, velocity: 0, dragging: false, lastY: 0, lastX: 0 };
+const wheelMotion = { current: 0, target: 0, velocity: 0, dragging: false, coasting: false, lastY: 0, lastX: 0, lastT: 0 };
 let lastDraw = { label: "lattice frame", grow: 1, edges: 54, nodes: 27, spin: 0 };
 
 mountWall(wall, wallDepth);
@@ -124,6 +138,15 @@ const sound = createSound({ reduced: reducedMotion });
 const sims = createSims();
 let demoHandle = null;
 let lastDetentSlot = 0;
+const zoomStage = document.getElementById("zoom-stage");
+const zoomDiagram = document.getElementById("zoom-diagram");
+const zoomBtn = document.getElementById("zoom-btn");
+const zoomBack = document.getElementById("zoom-back");
+const rewindBar = document.getElementById("rewind-bar");
+const rewindScrub = document.getElementById("rewind-scrub");
+const rewindBtn = document.getElementById("rewind-btn");
+const pulses = document.getElementById("pulses");
+const deskRoot = document.getElementById("desk-intro");
 
 wheelTicks.innerHTML = Array.from({ length: 11 }, (_, i) => {
   const y = 28 + i * 48;
@@ -273,7 +296,7 @@ function renderEditor() {
     })
     .join("");
   const file = state.buffer === "intro" ? "shell.sodium" : state.buffer === "work" ? `work/${SLOTS[state.slot].name}.sodium` : `${state.buffer}.sodium`;
-  editorFile.textContent = file;
+  if (editorFile.dataset.full !== file) editorFile.textContent = file;
   editorPath.textContent = `~/sodium/${file}`;
   editorPos.textContent = `${state.cursor + 1}:${state.column + 1}`;
   editorMode.textContent = state.mode.toUpperCase();
@@ -309,9 +332,10 @@ function placeWheel() {
       const x = rect.width / 2 + offset * spread;
       const y = rect.height * 0.6 - Math.cos(offset * 0.72) * 12;
       const rot = offset * 5;
+      const tilt = offset * -8 + wheelMotion.velocity * (lowPower ? 6 : 10);
       const scale = active ? 1 : 0.86;
       card.style.visibility = Math.abs(offset) > 1.35 ? "hidden" : "visible";
-      card.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${rot}deg) scale(${scale})`;
+      card.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) perspective(700px) rotateY(${tilt}deg) rotate(${rot}deg) scale(${scale})`;
       return;
     }
     const radius = Math.min(rect.height * 0.46, 250);
@@ -320,7 +344,7 @@ function placeWheel() {
     const x = rect.width * 0.68 + (Math.cos(angle) - 1) * radius * 0.5;
     const y = cy + Math.sin(angle) * radius;
     const rotZ = angle * 18;
-    const rotY = offset * -14;
+    const rotY = offset * -14 + wheelMotion.velocity * (lowPower ? 8 : 16);
     const scale = active ? 1 : Math.max(0.72, 0.9 - Math.abs(offset) * 0.06);
     card.style.visibility = Math.abs(offset) > 1.55 ? "hidden" : "visible";
     card.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) perspective(800px) rotateY(${rotY}deg) rotateZ(${rotZ}deg) scale(${scale})`;
@@ -402,7 +426,7 @@ function drawGuides() {
 
 function renderPane(drawInfo) {
   const slot = SLOTS[state.slot];
-  schematicTitle.textContent = `drawing · ${slot.name}`;
+  if (schematicTitle.dataset.full !== `drawing · ${slot.name}`) schematicTitle.textContent = `drawing · ${slot.name}`;
   if (schematicMode) schematicMode.textContent = slot.name;
   const repoLink = `<a class="repo-link" href="${slot.repo}" target="_blank" rel="noopener noreferrer">${slot.repo.replace("https://", "")}</a>`;
   const fields = [
@@ -433,7 +457,7 @@ function renderPane(drawInfo) {
     .map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`)
     .join("");
   stSlot.textContent = slot.name;
-  wheelReadout.textContent = slot.name;
+  if (wheelReadout.dataset.full !== slot.name) wheelReadout.textContent = slot.name;
 }
 
 function renderSide() {
@@ -499,17 +523,82 @@ function closeThemePicker() {
   if (state.mode === "command") setMode(state.phase === "intro" ? "insert" : "normal");
 }
 
-function setTheme(name) {
+function snapshot() {
+  return {
+    slot: state.slot,
+    theme: state.theme,
+    buffer: state.buffer,
+    xray: state.xray,
+    zoom: state.zoom,
+    phase: state.phase,
+    cluster: sims.clusterState(),
+    wire: sims.wireState(),
+  };
+}
+
+function remember(label) {
+  if (state.rewind || timeline.isReplaying()) return;
+  timeline.record(label, snapshot());
+}
+
+function applySnapshot(snap) {
+  if (!snap) return;
+  if (snap.phase === "shell" && state.phase === "intro") openShell();
+  if (snap.theme !== state.theme) {
+    state.theme = snap.theme;
+    document.body.dataset.theme = snap.theme;
+    syncStatus();
+  }
+  if (snap.slot !== state.slot) setSlot(snap.slot, false, true);
+  if (snap.buffer && snap.buffer !== state.buffer) setBuffer(snap.buffer);
+  if (!!snap.xray !== state.xray) toggleXray(!!snap.xray);
+  if (!!snap.zoom !== state.zoom) {
+    if (snap.zoom) openZoom();
+    else closeZoom();
+  }
+  if (snap.cluster) {
+    const live = sims.clusterState();
+    live.dead.forEach((node) => {
+      if (!snap.cluster.dead.includes(node)) sims.restore(node);
+    });
+    snap.cluster.dead.forEach((node) => {
+      if (!sims.clusterState().dead.includes(node)) sims.kill(node);
+    });
+    schematic.syncCluster(sims.clusterState());
+  }
+  if (snap.wire) {
+    sims.setLatency(snap.wire.latencyMs || 0);
+    sims.setDrop(!!snap.wire.drop);
+    schematic.syncWire(sims.wireState());
+  }
+  wheelMotion.current = state.slot;
+  wheelMotion.target = state.slot;
+  wheelMotion.velocity = 0;
+  wheelMotion.coasting = false;
+  placeWheel();
+}
+
+function setTheme(name, origin) {
   if (!THEME_IDS.includes(name)) return false;
   const changed = state.theme !== name;
-  state.theme = name;
-  document.body.dataset.theme = name;
-  document.body.classList.remove("is-theming");
-  void document.body.offsetWidth;
-  document.body.classList.add("is-theming");
-  renderThemeList();
-  syncStatus();
-  if (changed) sound.theme();
+  const point = origin || themeOrigin || { x: window.innerWidth * 0.5, y: window.innerHeight * 0.5 };
+  const apply = () => {
+    state.theme = name;
+    document.body.dataset.theme = name;
+    document.body.classList.remove("is-theming");
+    if (reducedMotion) {
+      void document.body.offsetWidth;
+      document.body.classList.add("is-theming");
+    }
+    renderThemeList();
+    syncStatus();
+  };
+  if (changed) {
+    motion.liquidTheme(point, apply);
+    sound.theme();
+    sound.ripple();
+    remember(`theme ${name}`);
+  } else apply();
   return true;
 }
 
@@ -531,14 +620,15 @@ function pulseKey(char, kind = "user") {
   setHud("keying");
 }
 
-function setSlot(index, announce) {
+function setSlot(index, announce, immediate = false) {
   const next = ((index % SLOTS.length) + SLOTS.length) % SLOTS.length;
   let delta = next - state.slot;
   if (delta > SLOTS.length / 2) delta -= SLOTS.length;
   if (delta < -SLOTS.length / 2) delta += SLOTS.length;
   state.slot = next;
+  wheelMotion.coasting = false;
   wheelMotion.target += delta;
-  schematic.setSlot(next);
+  schematic.setSlot(next, immediate || state.rewind);
   schematic.syncCluster(sims.clusterState());
   schematic.syncWire(sims.wireState());
   if (next !== lastDetentSlot) {
@@ -551,6 +641,18 @@ function setSlot(index, announce) {
   state.typed = reducedMotion ? fullBuffer().join("\n").length : 0;
   setHud("spinning");
   render();
+  if (state.rewind || immediate) {
+    schematicTitle.textContent = `drawing · ${SLOTS[state.slot].name}`;
+    schematicTitle.dataset.full = schematicTitle.textContent;
+    wheelReadout.textContent = SLOTS[state.slot].name;
+    wheelReadout.dataset.full = wheelReadout.textContent;
+  } else {
+    motion.morphText(schematicTitle, `drawing · ${SLOTS[state.slot].name}`);
+    motion.morphText(wheelReadout, SLOTS[state.slot].name);
+    motion.morphText(editorFile, state.buffer === "work" ? `work/${SLOTS[state.slot].name}.sodium` : editorFile.textContent);
+  }
+  remember(`slot ${SLOTS[state.slot].name}`);
+  if (state.zoom) renderDiagram(zoomDiagram, SLOTS[state.slot].name, { reduced: reducedMotion, compact: window.innerWidth < 900 });
   if (announce && state.phase === "shell") {
     retypeSlot();
   }
@@ -623,6 +725,7 @@ function printLine(text, kind = "") {
   line.textContent = text;
   termOut.append(line);
   termOut.scrollTop = termOut.scrollHeight;
+  if (!reducedMotion && kind !== "is-cmd") motion.morphText(line, text);
 }
 
 function printProject(project) {
@@ -712,6 +815,9 @@ function helpLines() {
     "send/latency/drop simulated wiretap traffic",
     "stats/replay      simulated wiretap stats",
     "demo              open the logmesh viewer",
+    "zoom              fly into the project architecture",
+    "back              leave the architecture view",
+    "rewind            scrub recent interactions",
     "history           show recent commands",
     "clear             wipe the terminal",
   ];
@@ -801,11 +907,72 @@ function toggleXray(force) {
   syncStatus();
 }
 
+function openZoom() {
+  if (state.phase === "intro" || state.phase === "desk") return;
+  if (state.phase !== "shell") return;
+  state.zoom = true;
+  document.body.classList.add("is-zooming");
+  sound.zoom();
+  remember(`zoom ${SLOTS[state.slot].name}`);
+  const reveal = () => {
+    if (!state.zoom) return;
+    zoomStage.hidden = false;
+    document.getElementById("zoom-label").textContent = `${SLOTS[state.slot].name} architecture`;
+    renderDiagram(zoomDiagram, SLOTS[state.slot].name, { reduced: reducedMotion, compact: window.innerWidth < 900 });
+  };
+  if (reducedMotion || lowPower) reveal();
+  else window.setTimeout(reveal, 280);
+}
+
+function closeZoom() {
+  if (!state.zoom) return;
+  state.zoom = false;
+  zoomStage.hidden = true;
+  zoomDiagram.replaceChildren();
+  document.body.classList.remove("is-zooming");
+  sound.zoom();
+}
+
+function showRewindEntry(entry) {
+  if (!entry) return;
+  applySnapshot(entry.snapshot);
+  const label = document.getElementById("rewind-label");
+  if (label) label.textContent = entry.label;
+}
+
+function openRewind() {
+  if (timeline.entries().length < 1) {
+    printLine("No interactions to rewind yet.", "is-dim");
+    return;
+  }
+  state.rewind = true;
+  const entries = timeline.begin(snapshot());
+  rewindBar.hidden = false;
+  rewindScrub.max = String(Math.max(0, entries.length - 1));
+  rewindScrub.value = String(entries.length - 1);
+  showRewindEntry(entries[entries.length - 1]);
+  sound.rewind();
+}
+
+function closeRewind() {
+  if (!state.rewind) return;
+  window.clearInterval(rewindPlay);
+  rewindPlay = 0;
+  const live = timeline.end();
+  state.rewind = false;
+  rewindBar.hidden = true;
+  applySnapshot(live);
+  sound.rewind();
+}
+
 function execute(raw) {
   const input = raw.trim();
   if (!input) return Promise.resolve();
   state.history.push(input);
   state.historyIndex = state.history.length;
+  motion.pulsePanes(pulses);
+  sound.pulse();
+  remember(input);
   return enqueueTerm(() => runCommand(input));
 }
 
@@ -986,6 +1153,29 @@ async function runCommand(input) {
     await openDemo();
     return;
   }
+  if (name === "zoom") {
+    if (arg) {
+      const index = findProject(arg);
+      if (index < 0) {
+        printLine("Name a project, or a slot from 1 to 5.", "is-dim");
+        return;
+      }
+      setSlot(index, false);
+    }
+    openZoom();
+    printLine(`Zoomed into ${SLOTS[state.slot].name}. Esc or back returns.`);
+    return;
+  }
+  if (name === "back") {
+    closeZoom();
+    printLine("Back to the shell.");
+    return;
+  }
+  if (name === "rewind") {
+    openRewind();
+    printLine("Rewind open. Scrub the recent interactions, then return to live.");
+    return;
+  }
   printLine(`No command named ${name}. Type help.`, "is-dim");
 }
 
@@ -1092,7 +1282,9 @@ xrayBtn.addEventListener("click", () => toggleXray());
 demoLaunch?.addEventListener("click", () => {
   openDemo();
 });
+let lastZoomTap = 0;
 schematicCanvas.addEventListener("click", (event) => {
+  if (performance.now() - lastZoomTap < 320) return;
   const rect = schematicCanvas.getBoundingClientRect();
   const index = schematic.hit(event.clientX - rect.left, event.clientY - rect.top);
   if (index < 0 && state.slot !== 4) return;
@@ -1110,8 +1302,45 @@ soundBtn.addEventListener("click", () => {
 themeList.addEventListener("click", (event) => {
   const option = event.target.closest("[data-theme]");
   if (!option) return;
-  setTheme(option.dataset.theme);
+  themeOrigin = { x: event.clientX, y: event.clientY };
+  setTheme(option.dataset.theme, themeOrigin);
   closeThemePicker();
+});
+
+zoomBtn?.addEventListener("click", () => openZoom());
+zoomBack?.addEventListener("click", () => closeZoom());
+rewindBtn?.addEventListener("click", () => openRewind());
+document.getElementById("rewind-live")?.addEventListener("click", () => closeRewind());
+document.getElementById("rewind-play")?.addEventListener("click", () => {
+  if (!state.rewind) return;
+  window.clearInterval(rewindPlay);
+  rewindPlay = window.setInterval(() => {
+    const next = timeline.index() + 1;
+    if (next >= timeline.entries().length) {
+      window.clearInterval(rewindPlay);
+      rewindPlay = 0;
+      return;
+    }
+    const entry = timeline.setIndex(next);
+    rewindScrub.value = String(next);
+    showRewindEntry(entry);
+  }, reducedMotion ? 0 : 420);
+});
+rewindScrub?.addEventListener("input", () => {
+  const entry = timeline.setIndex(Number(rewindScrub.value));
+  showRewindEntry(entry);
+});
+schematicCanvas.addEventListener("dblclick", (event) => {
+  event.preventDefault();
+  lastZoomTap = performance.now();
+  openZoom();
+});
+wheelTrack.addEventListener("dblclick", (event) => {
+  if (event.target.closest("a")) return;
+  const card = event.target.closest("[data-slot]");
+  if (!card) return;
+  setSlot(Number(card.dataset.slot), false);
+  openZoom();
 });
 
 wheelTrack.addEventListener("click", (event) => {
@@ -1130,8 +1359,11 @@ sideBody.addEventListener("click", (event) => {
 wheel.addEventListener("pointerdown", (event) => {
   if (event.target.closest("a")) return;
   wheelMotion.dragging = true;
+  wheelMotion.coasting = false;
   wheelMotion.lastY = event.clientY;
   wheelMotion.lastX = event.clientX;
+  wheelMotion.lastT = performance.now();
+  wheelMotion.velocity = 0;
   wheel.setPointerCapture(event.pointerId);
   setHud("spinning");
 });
@@ -1140,19 +1372,25 @@ wheel.addEventListener("pointermove", (event) => {
   if (!wheelMotion.dragging) return;
   const mobile = window.innerWidth < 900;
   const delta = mobile ? event.clientX - wheelMotion.lastX : event.clientY - wheelMotion.lastY;
-  wheelMotion.current -= delta / (mobile ? 90 : 78);
+  const now = performance.now();
+  const step = delta / (mobile ? 90 : 78);
+  wheelMotion.current -= step;
+  wheelMotion.velocity = -step / Math.max(16, now - (wheelMotion.lastT || now)) * 16;
   wheelMotion.lastX = event.clientX;
   wheelMotion.lastY = event.clientY;
+  wheelMotion.lastT = now;
   placeWheel();
 });
 
 function endDrag() {
   if (!wheelMotion.dragging) return;
   wheelMotion.dragging = false;
-  const snapped = Math.round(wheelMotion.current);
+  const flung = wheelMotion.current + wheelMotion.velocity * (lowPower ? 4 : 8);
+  const snapped = Math.round(flung);
   const slot = ((snapped % SLOTS.length) + SLOTS.length) % SLOTS.length;
   state.slot = slot;
   wheelMotion.target = snapped;
+  wheelMotion.coasting = false;
   schematic.setSlot(slot);
   schematic.syncCluster(sims.clusterState());
   schematic.syncWire(sims.wireState());
@@ -1175,8 +1413,16 @@ wheel.addEventListener(
   "wheel",
   (event) => {
     event.preventDefault();
-    if (event.deltaY > 8) setSlot(state.slot + 1, state.phase === "shell");
-    if (event.deltaY < -8) setSlot(state.slot - 1, state.phase === "shell");
+    if (state.zoom || state.rewind) return;
+    if (Math.abs(event.deltaY) < 4) return;
+    if (reducedMotion) {
+      if (event.deltaY > 8) setSlot(state.slot + 1, state.phase === "shell");
+      if (event.deltaY < -8) setSlot(state.slot - 1, state.phase === "shell");
+      return;
+    }
+    wheelMotion.coasting = true;
+    wheelMotion.velocity += Math.sign(event.deltaY) * Math.min(0.28, Math.abs(event.deltaY) / 280);
+    setHud("spinning");
   },
   { passive: false }
 );
@@ -1196,8 +1442,22 @@ window.addEventListener("keydown", (event) => {
     pulseKey(event.key.length === 1 ? event.key : " ");
   }
   if (event.key === "Escape") {
+    if (state.phase === "desk") {
+      deskIntro?.skip();
+      return;
+    }
     if (demoHandle || (demoRoot && !demoRoot.hidden)) {
       closeDemo();
+      termIn.blur();
+      return;
+    }
+    if (state.rewind) {
+      closeRewind();
+      termIn.blur();
+      return;
+    }
+    if (state.zoom) {
+      closeZoom();
       termIn.blur();
       return;
     }
@@ -1219,6 +1479,16 @@ window.addEventListener("keydown", (event) => {
   }
   if (event.key === "Enter") {
     event.preventDefault();
+    if (state.phase === "desk") {
+      deskIntro?.skip();
+      return;
+    }
+    const wheelPick = event.target.closest?.(".wheel-pick");
+    if (wheelPick && state.phase === "shell") {
+      setSlot(Number(wheelPick.dataset.slot), false);
+      openZoom();
+      return;
+    }
     if (state.phase === "intro") openShell();
     else {
       termIn.focus();
@@ -1285,6 +1555,8 @@ window.addEventListener("pointermove", (event) => {
   const localX = plot.width ? (event.clientX - plot.left) / plot.width : x;
   const localY = plot.height ? (event.clientY - plot.top) / plot.height : y;
   schematic.setPointer(localX, localY);
+  motion.bendWall(event.clientX, event.clientY);
+  motion.placeSpotlight(event.clientX, event.clientY);
   if (state.xray && !reducedMotion && window.innerWidth > 900) {
     document.body.style.setProperty("--tilt-x", `${((0.5 - y) * 10).toFixed(2)}deg`);
     document.body.style.setProperty("--tilt-y", `${((x - 0.5) * 12).toFixed(2)}deg`);
@@ -1353,13 +1625,35 @@ function loop(now) {
   state.frames += 1;
   if (state.frames % 20 === 0) state.fps = Math.round(1000 / Math.max(dt, 1));
 
-  if (!reducedMotion && !wheelMotion.dragging) {
-    const spring = (wheelMotion.target - wheelMotion.current) * 0.14;
-    wheelMotion.velocity = (wheelMotion.velocity + spring) * 0.78;
-    wheelMotion.current += wheelMotion.velocity;
-    if (Math.abs(wheelMotion.target - wheelMotion.current) < 0.001 && Math.abs(wheelMotion.velocity) < 0.001) {
-      wheelMotion.current = wheelMotion.target;
-      wheelMotion.velocity = 0;
+  if (!reducedMotion && !wheelMotion.dragging && !state.zoom && !state.rewind) {
+    if (wheelMotion.coasting) {
+      wheelMotion.current += wheelMotion.velocity;
+      wheelMotion.velocity *= 0.9;
+      if (Math.abs(wheelMotion.velocity) < 0.012) {
+        wheelMotion.coasting = false;
+        wheelMotion.target = Math.round(wheelMotion.current);
+      }
+    } else {
+      const spring = (wheelMotion.target - wheelMotion.current) * 0.16;
+      wheelMotion.velocity = (wheelMotion.velocity + spring) * 0.76;
+      wheelMotion.current += wheelMotion.velocity;
+      if (Math.abs(wheelMotion.target - wheelMotion.current) < 0.001 && Math.abs(wheelMotion.velocity) < 0.001) {
+        wheelMotion.current = wheelMotion.target;
+        wheelMotion.velocity = 0;
+      }
+    }
+    const settled = ((Math.round(wheelMotion.current) % SLOTS.length) + SLOTS.length) % SLOTS.length;
+    if (settled !== state.slot && (state.phase === "shell" || state.phase === "draw")) {
+      state.slot = settled;
+      schematic.setSlot(settled);
+      schematic.syncCluster(sims.clusterState());
+      schematic.syncWire(sims.wireState());
+      if (state.phase === "shell") state.buffer = "work";
+      render();
+      if (!wheelMotion.coasting && Math.abs(wheelMotion.velocity) < 0.02) {
+        remember(`slot ${SLOTS[state.slot].name}`);
+        retypeSlot();
+      }
     }
   } else if (reducedMotion) {
     wheelMotion.current = wheelMotion.target;
@@ -1400,10 +1694,27 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
+function finishDesk() {
+  if (state.phase !== "desk") return;
+  state.phase = "intro";
+  document.body.dataset.phase = "intro";
+  if (deskRoot) deskRoot.hidden = true;
+  render();
+  focusLayer("editor");
+}
+
 printLine("SODIUM shell. Layers share one page.", "is-dim");
 printLine("Press enter, or type help.", "is-dim");
 if (reducedMotion) state.typed = fullBuffer().join("\n").length;
-render();
-focusLayer("editor");
 renderThemeList();
+if (reducedMotion || !deskRoot) finishDesk();
+else {
+  deskIntro = mountDeskIntro(deskRoot, {
+    reduced: reducedMotion,
+    light: lowPower,
+    onDone: finishDesk,
+  });
+  sound.desk();
+}
+render();
 requestAnimationFrame(loop);
