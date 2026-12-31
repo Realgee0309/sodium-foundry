@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Patrick+Hand&display=swap"
       rel="stylesheet"
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -21,16 +21,37 @@
     <a class="skip" href="#terminal">Skip to the terminal</a>
 
     <div class="desk-intro" id="desk-intro">
-      <canvas id="desk-gl" aria-hidden="true"></canvas>
-      <div class="desk-fallback" hidden>
-        <div class="desk-room">
-          <div class="desk-lamp" aria-hidden="true"></div>
-          <div class="desk-monitor"><span>SODIUM</span></div>
-          <div class="desk-stand" aria-hidden="true"></div>
+      <div class="desk-scene">
+        <div class="desk-room" aria-hidden="true">
+          <div class="desk-wallgrid"></div>
+          <div class="desk-floor"></div>
+        </div>
+        <div class="desk-rig">
+          <div class="desk-lamp" aria-hidden="true"><i></i><b></b><em></em></div>
+          <div class="desk-monitor">
+            <div class="desk-bezel">
+              <div class="desk-screen">
+                <p class="desk-screen-bar"><span></span><span></span><span></span> shell.sodium <b>live</b></p>
+                <pre id="desk-live">01  SODIUM
+02  // one shell. layered.
+03  const layers = ["wall", "wheel", "drawing"]
+04  jerald@sodium:~$ open distkv</pre>
+                <div class="desk-wire" aria-hidden="true">
+                  <i></i><i></i><i></i><i></i><i></i>
+                </div>
+                <p class="desk-readout">distkv · raft · wal</p>
+              </div>
+            </div>
+          </div>
+          <div class="desk-stand" aria-hidden="true"><i></i></div>
           <div class="desk-top" aria-hidden="true"></div>
-          <div class="desk-keys" aria-hidden="true"></div>
+          <div class="desk-keys" id="desk-keys" aria-hidden="true"></div>
+          <div class="desk-mouse" aria-hidden="true"></div>
+          <div class="desk-pad" aria-hidden="true"></div>
+          <div class="desk-cable" aria-hidden="true"></div>
         </div>
       </div>
+      <p class="desk-caption">blueprint desk · click to enter</p>
       <button class="chrome-btn desk-skip" data-desk="skip" type="button">skip</button>
     </div>
 
@@ -57,6 +78,7 @@
       </a>
       <p class="chrome-note">Jerald · software engineer</p>
       <div class="chrome-end">
+        <button class="chrome-btn" id="sketch-btn" type="button" aria-pressed="false">sketch</button>
         <button class="chrome-btn" id="zoom-btn" type="button">zoom</button>
         <button class="chrome-btn" id="rewind-btn" type="button">rewind</button>
         <button class="chrome-btn" id="xray-btn" type="button" aria-pressed="false">x-ray</button>
@@ -88,6 +110,7 @@
             <canvas id="schematic" tabindex="0" role="img" aria-describedby="plot-hint" aria-label="Interactive wireframe for the selected project. Arrow keys move the focus. Enter runs the interaction."></canvas>
             <figcaption id="plot-caption">lattice frame · distkv</figcaption>
             <p class="plot-hint" id="plot-hint">click a node to knock it out, click again to restore</p>
+            <div class="sketch-notes" id="sketch-notes" hidden></div>
             <button class="demo-launch" id="demo-launch" type="button" hidden>open logmesh viewer</button>
           </figure>
           <div class="telemetry">

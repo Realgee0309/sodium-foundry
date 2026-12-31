@@ -33,19 +33,20 @@ npm run preview
 - click the drawing, or focus it and press enter, to run that slot's interaction
 - double-click the drawing or a wheel card, focus a wheel card and press enter, use `zoom`, or the zoom control to open the project architecture; Esc or `back` returns
 - `rewind` or the rewind control scrubs recent interactions, then returns to the live state
+- `sketch`, the sketch control, or `s` toggles a pencil-and-paper view with handwritten project notes
 - `demo` opens the logmesh viewer
 - `:theme` opens the colorscheme picker
 - `m` toggles sound when the terminal is not focused
 
 Themes: `ink`, `phosphor`, `amber`, `blueprint`, `vellum`.
 
-Terminal commands: `help`, `whoami`, `ls`, `about`, `work`, `stack`, `contact`, `open`, `theme`, `xray`, `sound`, `layers`, `interact`, `put`, `get`, `del`, `cluster`, `kill`, `restore`, `send`, `latency`, `drop`, `stats`, `replay`, `demo`, `zoom`, `back`, `rewind`, `history`, `clear`.
+Terminal commands: `help`, `whoami`, `ls`, `about`, `work`, `stack`, `contact`, `open`, `theme`, `xray`, `sound`, `layers`, `interact`, `put`, `get`, `del`, `cluster`, `kill`, `restore`, `send`, `latency`, `drop`, `stats`, `replay`, `demo`, `zoom`, `back`, `rewind`, `sketch`, `history`, `clear`.
 
 Theme changes spread from the click, or from the center when chosen from the keyboard or terminal. The wheel carries momentum and snaps into place. Reduced motion skips the desk fly-in, the liquid theme reveal, and the replay timing.
 
 `put`, `get`, `del`, `cluster`, `kill`, and `restore` drive a simulated distkv cluster with sample data. `send`, `latency`, `drop`, `stats`, and `replay` drive a simulated wiretap. Those readouts are labeled as simulations, not measurements of the projects.
 
-The logmesh viewer opens on demand. `src/demo-config.js` is the single switch for a hosted URL. While that URL is empty, the page loads a local worker-based viewer with a sample log and a local file picker. The public logmesh repository does not include a license file, so this viewer is an in-page adaptation rather than a vendored copy of that source.
+The logmesh viewer opens on demand. `src/demo-config.js` is the switch for a hosted URL. While that URL is empty, the page frames the built logmesh app in `public/logmesh`, including its 50,000-line sample. The viewer loads only when the demo opens.
 
 Sound starts muted. `sound`, `sound on`, and `sound off` control the synthesizer. Each project slot draws its own wireframe, and the drawing morphs when the wheel moves.
 

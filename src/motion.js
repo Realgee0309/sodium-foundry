@@ -76,11 +76,13 @@ export function createMotion(options = {}) {
     if (!node) return;
     node.dataset.full = text;
     if (reduced) {
+      node.dataset.morphing = "0";
       node.textContent = text;
       return;
     }
     const token = String((Number(node.dataset.morph || 0) + 1));
     node.dataset.morph = token;
+    node.dataset.morphing = "1";
     const start = performance.now();
     const dur = light ? 160 : 280;
     function tick(now) {
@@ -93,7 +95,10 @@ export function createMotion(options = {}) {
       }
       node.textContent = out;
       if (t < 1) requestAnimationFrame(tick);
-      else node.textContent = text;
+      else {
+        node.textContent = text;
+        node.dataset.morphing = "0";
+      }
     }
     requestAnimationFrame(tick);
   }

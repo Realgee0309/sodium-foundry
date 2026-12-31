@@ -32,7 +32,7 @@ function lattice() {
   const edges = [];
   for (let i = 0; i < 5; i += 1) {
     const a = -Math.PI / 2 + (i / 5) * Math.PI * 2;
-    pts.push([Math.cos(a) * 0.92, Math.sin(a) * 0.72, Math.sin(a * 2) * 0.18]);
+    pts.push([Math.cos(a) * 1.28, Math.sin(a) * 1.02, Math.sin(a * 2) * 0.1]);
   }
   for (let i = 0; i < 5; i += 1) {
     edges.push([i, (i + 1) % 5]);
@@ -500,9 +500,9 @@ export function createSchematic(canvas, wave, options) {
     ]);
     state.shown = local;
 
-    const ax = -0.42 + (state.pointer.y - 0.5) * 0.35;
-    const ay = state.spin + (state.pointer.x - 0.5) * 0.45;
-    const scale = Math.min(w, h) * 0.46;
+    const ax = (state.slot === 0 ? -0.18 : -0.42) + (state.pointer.y - 0.5) * (state.slot === 0 ? 0.12 : 0.35);
+    const ay = (state.slot === 0 ? 0.22 : state.spin) + (state.pointer.x - 0.5) * (state.slot === 0 ? 0.16 : 0.45);
+    const scale = Math.min(w, h) * (state.slot === 0 ? 0.32 : 0.42);
     const projected = local.map((pt) => {
       const pulled = [
         pt[0] + (state.pointer.x - 0.5) * 0.18,
@@ -514,9 +514,22 @@ export function createSchematic(canvas, wave, options) {
     state.projected = projected;
     state.hitCount = state.morph > 0.92 ? target.nodes : 0;
 
+    const sketch = !!options.sketch?.();
     ctx.strokeStyle = colors.line;
     ctx.lineWidth = Math.max(1, w / 420);
     ctx.fillStyle = colors.accent;
+    if (sketch) {
+      ctx.save();
+      ctx.strokeStyle = colors.accent;
+      ctx.globalAlpha = 0.18;
+      for (let hx = 8; hx < w; hx += 14) {
+        ctx.beginPath();
+        ctx.moveTo(hx, h);
+        ctx.lineTo(hx + h * 0.35, 0);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     const width = Math.max(1, w / 420);
     const reveal = state.grow;
@@ -569,6 +582,7 @@ export function createSchematic(canvas, wave, options) {
     }
 
     const nodeLimit = Math.round(lerp(source.nodes, target.nodes, morph));
+    const clusterLabels = [];
     for (let i = 0; i < nodeLimit; i += 1) {
       if (i / Math.max(1, nodeLimit) > reveal) break;
       const point = projected[i];
@@ -577,33 +591,82 @@ export function createSchematic(canvas, wave, options) {
       const error = state.slot === 4 && (target.errors || []).includes(i);
       const dim = state.slot === 4 && state.mesh.filter && !error;
       const hot = (state.slot === 1 && state.blast.order.includes(i)) || (state.slot === 0 && state.cluster.leader === i && !dead);
-      ctx.globalAlpha = dead || dim ? 0.28 : 1;
+      ctx.globalAlpha = dim ? 0.35 : dead ? 0.9 : 1;
+      ctx.fillStyle = dead ? colors.accent : colors.accent;
       ctx.beginPath();
-      ctx.arc(point[0], point[1], (hot || error ? 2.6 : 1.5) * point[2] * (w / 280), 0, Math.PI * 2);
+      ctx.arc(point[0], point[1], (hot || error ? 3.2 : 2.2) * point[2] * (w / 280), 0, Math.PI * 2);
       ctx.fill();
       if ((state.slot === 0 && i < 5) || i === state.focus) {
         ctx.strokeStyle = colors.accent;
-        ctx.globalAlpha = i === state.focus ? 0.95 : 0.55;
+        ctx.globalAlpha = dead ? 0.95 : i === state.focus || hot ? 0.95 : 0.7;
+        const ringScale = Math.min(1, Math.min(w, h) / 220);
+        const ring = (hot ? 10 : dead ? 9 : i === state.focus ? 8 : 6) * ringScale;
+        ctx.lineWidth = dead ? Math.max(1.6, width * 1.4) : width;
         ctx.beginPath();
-        ctx.arc(point[0], point[1], (i === state.focus ? 8 : 6) * (w / 280), 0, Math.PI * 2);
+        ctx.arc(point[0], point[1], ring, 0, Math.PI * 2);
         ctx.stroke();
+        if (hot && !dead) {
+          ctx.beginPath();
+          ctx.arc(point[0], point[1], ring + 3.5 * ringScale, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        if (dead) {
+          const r = Math.max(8, 11 * ringScale);
+          ctx.lineWidth = Math.max(2.2, width * 2.2);
+          ctx.beginPath();
+          ctx.moveTo(point[0] - r, point[1] - r);
+          ctx.lineTo(point[0] + r, point[1] + r);
+          ctx.moveTo(point[0] + r, point[1] - r);
+          ctx.lineTo(point[0] - r, point[1] + r);
+          ctx.stroke();
+          ctx.lineWidth = width;
+        }
       }
       if (state.slot === 0 && i < 5) {
-        ctx.globalAlpha = dead ? 0.4 : 0.9;
+        ctx.globalAlpha = 0.96;
         ctx.fillStyle = colors.accent;
-        ctx.font = `${Math.max(10, w / 42)}px sans-serif`;
+        const fontSize = Math.max(10, Math.min(14, Math.min(w, h) / 16));
+        ctx.font = `${dead ? "600 " : ""}${fontSize}px sans-serif`;
         const electing = state.cluster.electUntil && now < state.cluster.electUntil;
-        ctx.fillText(`n${i + 1}${!electing && state.cluster.leader === i && !dead ? " lead" : ""}`, point[0] + 8, point[1] - 6);
+        const tag = dead ? "down" : !electing && state.cluster.leader === i ? "lead" : "";
+        const label = `n${i + 1}${tag ? ` ${tag}` : ""}`;
+        const tw = ctx.measureText(label).width;
+        const dx = point[0] - w * 0.5;
+        const dy = point[1] - h * 0.52;
+        const len = Math.hypot(dx, dy) || 1;
+        const reach = Math.max(18, Math.min(30, Math.min(w, h) * 0.13));
+        let lx = point[0] + (dx / len) * reach - (dx < 0 ? tw : 0);
+        let ly = point[1] + (dy / len) * (reach * 0.78) + (dy < 0 ? -6 : 14);
+        clusterLabels.push({ label, lx, ly, tw, fontSize, dead });
       }
-      if (state.slot === 1 && state.morph > 0.85 && target.names?.[i]) {
+      if (state.slot === 1 && state.morph > 0.85 && target.names?.[i] && (i === state.focus || state.blast.order.includes(i) || i < 4)) {
         ctx.globalAlpha = state.blast.order.includes(i) || i === state.focus ? 0.95 : 0.55;
         ctx.fillStyle = colors.accent;
-        ctx.font = `${Math.max(9, w / 52)}px sans-serif`;
-        ctx.fillText(target.names[i], point[0] + 7, point[1] - 5);
+        ctx.font = `${Math.max(9, w / 56)}px sans-serif`;
+        ctx.fillText(target.names[i], point[0] + 8, point[1] - 8);
       }
       ctx.globalAlpha = 1;
       ctx.fillStyle = colors.accent;
     }
+
+    clusterLabels.forEach((item, index) => {
+      for (let pass = 0; pass < 4; pass += 1) {
+        clusterLabels.forEach((other, otherIndex) => {
+          if (otherIndex === index) return;
+          const overlapX = item.lx < other.lx + other.tw + 4 && item.lx + item.tw + 4 > other.lx;
+          const overlapY = Math.abs(item.ly - other.ly) < item.fontSize + 2;
+          if (overlapX && overlapY) item.ly += item.ly <= other.ly ? -(item.fontSize + 3) : item.fontSize + 3;
+        });
+      }
+      item.lx = Math.max(4, Math.min(w - item.tw - 4, item.lx));
+      item.ly = Math.max(item.fontSize + 2, Math.min(h - 4, item.ly));
+      ctx.globalAlpha = 0.96;
+      ctx.fillStyle = colors.accent;
+      ctx.font = `${item.dead ? "600 " : ""}${item.fontSize}px sans-serif`;
+      ctx.fillText(item.label, item.lx, item.ly);
+    });
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = colors.accent;
 
     if (state.slot === 3 && state.morph > 0.7 && target.workers) {
       const worker = target.workers[state.queue.job % target.workers.length];
@@ -671,6 +734,9 @@ export function createSchematic(canvas, wave, options) {
   return {
     draw,
     setSlot,
+    setSketch(on) {
+      options.sketch = () => !!on;
+    },
     setPointer,
     bump,
     hit,
